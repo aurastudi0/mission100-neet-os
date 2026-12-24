@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createWorkoutPhotoUploadUrl } from "@/lib/b2";
-import { isDateClosedIST } from "@/lib/dateLock";
+import { getDateLockReasonIST } from "@/lib/dateLock";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +15,16 @@ export async function POST(req: Request) {
     if (!userId || !dateISO || !contentType) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
-    if (isDateClosedIST(dateISO)) {
+    const lockReason = getDateLockReasonIST(dateISO);
+    if (lockReason === "past") {
       return NextResponse.json(
-        { error: "DATE_CLOSED_IMMUTABLE: Cannot upload workout photo for a closed date." },
+        { error: "DATE_CLOSED_PAST: Cannot upload workout photo for a past date." },
+        { status: 403 }
+      );
+    }
+    if (lockReason === "future") {
+      return NextResponse.json(
+        { error: "DATE_LOCKED_FUTURE: Cannot upload workout photo for a future date." },
         { status: 403 }
       );
     }

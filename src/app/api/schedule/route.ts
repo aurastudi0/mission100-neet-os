@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { isDateClosedIST } from "@/lib/dateLock";
+import { getDateLockReasonIST } from "@/lib/dateLock";
 
 export const dynamic = "force-dynamic";
 
@@ -75,9 +75,17 @@ export async function POST(req: Request) {
     if (!lectureId || !scheduleDate) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400, headers: NO_STORE_HEADERS });
     }
-    if (isDateClosedIST(scheduleDate)) {
+
+    const lockReason = getDateLockReasonIST(scheduleDate);
+    if (lockReason === "past") {
       return NextResponse.json(
-        { error: "DATE_CLOSED_IMMUTABLE: Cannot modify classes for a closed date." },
+        { error: "DATE_CLOSED_PAST: Past dates are permanently locked." },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (lockReason === "future") {
+      return NextResponse.json(
+        { error: "DATE_LOCKED_FUTURE: Future dates cannot be edited before they arrive." },
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
