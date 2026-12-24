@@ -43,7 +43,7 @@ export async function POST(req: Request) {
       }
 
       const lockReason = getDateLockReasonIST(dateISO);
-      if (lockReason !== "today") {
+      if (lockReason !== null) {
         return NextResponse.json(
           { error: lockReason === "past" ? "DATE_CLOSED_PAST: Past tasks are read-only." : "DATE_LOCKED_FUTURE: Future tasks are locked." },
           { status: 403, headers: NO_STORE_HEADERS }
@@ -128,7 +128,7 @@ export async function POST(req: Request) {
     }
 
     const lockReason = getDateLockReasonIST(dateISO);
-    if (lockReason !== "today") {
+    if (lockReason !== null) {
       return NextResponse.json(
         { error: lockReason === "past" ? "DATE_CLOSED_PAST: Past tasks are read-only." : "DATE_LOCKED_FUTURE: Future tasks are locked." },
         { status: 403, headers: NO_STORE_HEADERS }
@@ -177,7 +177,7 @@ export async function PATCH(req: Request) {
     }
 
     const lockReason = getDateLockReasonIST(dateISO);
-    if (lockReason !== "today") {
+    if (lockReason !== null) {
       return NextResponse.json(
         { error: "DATE_LOCKED: Only today's tasks can be modified." },
         { status: 403, headers: NO_STORE_HEADERS }
@@ -217,7 +217,7 @@ export async function DELETE(req: Request) {
     }
 
     const lockReason = getDateLockReasonIST(dateISO);
-    if (lockReason !== "today") {
+    if (lockReason !== null) {
       return NextResponse.json(
         { error: "DATE_LOCKED: Only today's tasks can be deleted." },
         { status: 403, headers: NO_STORE_HEADERS }

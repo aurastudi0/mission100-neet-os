@@ -120,7 +120,7 @@ export async function DELETE(req: Request) {
     }
 
     const lockReason = getDateLockReasonIST(dateISO);
-    if (lockReason !== "today") {
+    if (lockReason !== null) {
       return NextResponse.json(
         { error: "DATE_LOCKED: Only today's proof photos can be modified." },
         { status: 403, headers: NO_STORE_HEADERS }
