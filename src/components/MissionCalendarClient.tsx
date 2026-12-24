@@ -661,10 +661,10 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
   const syncBadge =
     syncStatus === "synced"
-      ? { dot: syncDotCls, label: "SYNCED", cls: "text-emerald-300 border-emerald-500/25 bg-emerald-500/10" }
+      ? { dot: syncDotCls, label: "SYNCED", cls: "text-zinc-300 border-white/[0.09] bg-white/[0.04] hover:bg-white/[0.08]" }
       : syncStatus === "saving" || syncStatus === "syncing"
-      ? { dot: syncDotCls, label: syncStatus === "saving" ? "SAVING" : "SYNCING", cls: "text-amber-300 border-amber-500/25 bg-amber-500/10" }
-      : { dot: syncDotCls, label: syncStatus === "offline" ? "OFFLINE" : "SYNC ERR", cls: "text-rose-300 border-rose-500/35 bg-rose-500/15" };
+      ? { dot: syncDotCls, label: syncStatus === "saving" ? "SAVING" : "SYNCING", cls: "text-amber-200 border-amber-400/25 bg-amber-500/10" }
+      : { dot: syncDotCls, label: syncStatus === "offline" ? "OFFLINE" : "SYNC ERR", cls: "text-rose-200 border-rose-500/35 bg-rose-500/15" };
 
   // Calendar math
   const firstDay = new Date(calYear, calMonth, 1);
@@ -676,7 +676,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const currentSlide = daySlides[activeSlideIdx] ?? daySlides[0];
   const isCurrentNextUp = activeSlideIdx === nextUpSlideIdx && dateStatus === "today";
 
-  // Desktop/Tablet Side Peek Card
+  // Wide-Desktop Side Peek Card (only on xl screens so 860px editorial card breathes cleanly)
   const renderPeekCard = (slideIndex: number, side: "left" | "right") => {
     if (slideIndex < 0 || slideIndex === activeSlideIdx || isPhone) return null;
     const slide = daySlides[slideIndex];
@@ -689,7 +689,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       ? slide.lecture.chapter
       : selectedGoal?.activity_type
       ? `${selectedGoal.activity_type} Done`
-      : "Physical Goal";
+      : "Physical Proof";
     const subMeta = isClass ? slide.lecture.effectiveStart : "Run · Gym · Walk";
     const done = isClass ? slide.lecture.isCompleted : Boolean(selectedGoal?.activity_type);
 
@@ -698,13 +698,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         type="button"
         onClick={() => selectSlide(slideIndex)}
         aria-label={`Open ${title}`}
-        className={`hidden md:flex flex-col justify-between text-left relative overflow-hidden rounded-[28px] border border-white/10 bg-[#121216]/75 backdrop-blur-xl p-5 transition-all duration-500 hover:opacity-90 hover:scale-[0.95] hover:border-white/25 ${
-          viewportMode === "desktop" ? "w-[235px] h-[380px]" : "w-[170px] h-[340px]"
-        } shrink-0 opacity-55 scale-[0.91] ${side === "left" ? "-mr-3" : "-ml-3"}`}
+        className={`hidden xl:flex flex-col justify-between text-left relative overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#111115]/70 backdrop-blur-xl p-4 w-[180px] h-[360px] shrink-0 opacity-45 scale-[0.92] transition-all duration-500 hover:opacity-85 hover:scale-[0.96] hover:border-white/20 ${
+          side === "left" ? "-mr-2" : "-ml-2"
+        }`}
       >
-        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${theme.glow} opacity-50`} />
+        <div className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${theme.glow} opacity-40`} />
         <div className="relative z-10 flex items-center justify-between">
-          <span className={`px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold border ${theme.badge}`}>
+          <span className="px-2 py-0.5 rounded-full font-mono text-[9px] font-semibold bg-white/[0.06] border border-white/[0.1] text-zinc-300">
             {theme.shortLabel}
           </span>
           {done && (
@@ -714,11 +714,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           )}
         </div>
         <div className="relative z-10 flex items-center justify-center my-2">
-          <SubjectArtwork subject={subject} className="w-32 h-24 opacity-90" />
+          <SubjectArtwork subject={subject} className="w-28 h-20 opacity-85" />
         </div>
         <div className="relative z-10 space-y-1">
-          <p className="font-semibold text-sm text-zinc-100 line-clamp-2 leading-snug">{title}</p>
-          <p className="font-mono text-[10px] text-zinc-400">{subMeta}</p>
+          <p className="font-medium text-xs text-zinc-100 line-clamp-2 leading-snug">{title}</p>
+          <p className="font-mono text-[10px] text-zinc-500">{subMeta}</p>
         </div>
       </button>
     );
@@ -731,21 +731,21 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         isPhone
           ? "px-3 py-2.5 gap-2.5"
           : viewportMode === "tablet"
-          ? "px-5 py-3.5 gap-3 max-w-5xl mx-auto"
-          : "px-8 py-4 gap-3.5 max-w-[1400px] mx-auto"
+          ? "px-5 py-3 gap-2.5 max-w-5xl mx-auto"
+          : "px-8 py-3.5 gap-3 max-w-[1360px] mx-auto"
       }`}
     >
       {/* ===================================================================== */}
-      {/* TOP BAR: Specialized Ultra-Visual Phone Bar vs Rich Desktop Bar       */}
+      {/* TOP BAR: Calm Monochrome Frosted Glass (Apple / Dieter Rams restraint) */}
       {/* ===================================================================== */}
       {isPhone ? (
         <header className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#E51D26] to-[#A81017] flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-[#D71921]/30">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#E51D26] to-[#A81017] flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-[#D71921]/25">
               M1
             </div>
             {/* Streak Pill */}
-            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 font-mono text-[11px] font-bold">
+            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-amber-300 font-mono text-[11px] font-bold">
               <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
               <span>{streakCount}</span>
             </div>
@@ -757,21 +757,20 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 refreshNow();
               }}
               aria-label="Sync status"
-              className="w-7 h-7 rounded-full bg-zinc-900 border border-white/10 flex items-center justify-center"
+              className="w-7 h-7 rounded-full bg-white/[0.05] border border-white/[0.1] flex items-center justify-center"
             >
-              <span className={`w-2.5 h-2.5 rounded-full ${syncDotCls}`} />
+              <span className={`w-2 h-2 rounded-full ${syncDotCls}`} />
             </button>
           </div>
 
           <div className="flex items-center gap-1.5">
-            {/* Compact Date Jump */}
             <button
               type="button"
               onClick={() => goToDate(initialTodayIST)}
-              className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-bold border ${
+              className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-semibold border transition ${
                 dateStatus === "today"
-                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
-                  : "bg-zinc-900 text-zinc-300 border-white/10"
+                  ? "bg-white/[0.09] text-white border-white/20"
+                  : "bg-white/[0.04] text-zinc-400 border-white/[0.09]"
               }`}
             >
               {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
@@ -781,7 +780,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               type="button"
               onClick={() => setGalleryOpen(true)}
               aria-label="Proof Photo Gallery"
-              className="w-8 h-8 rounded-xl bg-zinc-900 border border-white/15 text-emerald-300 flex items-center justify-center active:scale-90 transition"
+              className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] text-zinc-200 flex items-center justify-center active:scale-90 transition"
             >
               <Images className="w-4 h-4" />
             </button>
@@ -790,13 +789,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               type="button"
               onClick={() => setConfessionOpen(true)}
               aria-label="Daily Voice Confession"
-              className={`w-8 h-8 rounded-xl border flex items-center justify-center transition ${
-                confessionsByDate[selectedDate]
-                  ? "bg-[#D71921]/25 border-[#D71921]/60 text-[#ff868c]"
-                  : "bg-zinc-900 border-white/15 text-zinc-200"
-              }`}
+              className="relative w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] text-zinc-200 flex items-center justify-center active:scale-90 transition"
             >
               <Mic className="w-4 h-4" />
+              {confessionsByDate[selectedDate] && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#E51D26]" />
+              )}
             </button>
 
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
@@ -806,7 +804,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 type="button"
                 onClick={() => setShowAddForm((v) => !v)}
                 aria-label="Add study block"
-                className="w-8 h-8 rounded-xl bg-zinc-900 border border-white/15 flex items-center justify-center text-white"
+                className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-zinc-200"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -823,57 +821,55 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           </div>
         </header>
       ) : (
-        <header className="rounded-2xl border border-white/[0.08] bg-[#131318]/85 backdrop-blur-2xl px-5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+        <header className="rounded-2xl border border-white/[0.07] bg-[#101014]/80 backdrop-blur-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#E51D26] to-[#A81017] flex items-center justify-center font-mono font-bold text-sm text-white shadow-lg shadow-[#D71921]/30">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#E51D26] to-[#A81017] flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-[#D71921]/25">
               M1
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="font-mono font-bold text-sm tracking-wider uppercase text-white">
-                  MISSION 100
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 font-mono text-[10px] font-bold">
-                  <Flame className="w-3 h-3 fill-amber-400 text-amber-400" />
-                  <span>{streakCount} DAY STREAK</span>
-                </span>
-              </div>
-              <p className="font-mono text-[11px] text-zinc-400">
-                hi.helloaura.in · TODAY {initialTodayIST} · STRICT TODAY-ONLY LOCK
-              </p>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-mono font-bold text-xs tracking-[0.14em] uppercase text-white">
+                MISSION 100
+              </h1>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.09] text-amber-300 font-mono text-[10px] font-semibold">
+                <Flame className="w-3 h-3 fill-amber-400 text-amber-400" />
+                <span>{streakCount}d</span>
+              </span>
+              <span className="hidden lg:inline font-mono text-[10px] text-zinc-500">
+                STRICT IST LOCK
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => {
                 if (syncError) setShowSyncDetails((v) => !v);
                 refreshNow();
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-mono text-xs transition ${syncBadge.cls}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-mono text-[11px] font-medium transition ${syncBadge.cls}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${syncBadge.dot}`} />
               <span>{syncBadge.label}</span>
-              <RefreshCw className={`w-3 h-3 ${syncStatus === "syncing" ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3 h-3 opacity-60 ${syncStatus === "syncing" ? "animate-spin" : ""}`} />
             </button>
 
-            <div className="inline-flex items-center rounded-xl bg-zinc-900/90 border border-white/10 p-0.5">
+            <div className="inline-flex items-center rounded-xl bg-white/[0.04] border border-white/[0.09] p-0.5">
               <button
                 type="button"
                 onClick={() => goToDate(shiftDateISO(selectedDate, -1))}
                 aria-label="Previous day"
-                className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-300"
+                className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => goToDate(initialTodayIST)}
-                className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-bold transition ${
+                className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold transition ${
                   dateStatus === "today"
-                    ? "bg-[#D71921]/20 text-[#ff868c]"
-                    : "text-zinc-200 hover:text-white"
+                    ? "bg-white/[0.1] text-white"
+                    : "text-zinc-400 hover:text-white"
                 }`}
               >
                 {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
@@ -882,32 +878,31 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 type="button"
                 onClick={() => goToDate(shiftDateISO(selectedDate, 1))}
                 aria-label="Next day"
-                className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-300"
+                className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition"
               >
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
             <button
               type="button"
               onClick={() => setGalleryOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/15 hover:border-emerald-400/50 text-emerald-300 font-mono text-xs font-bold transition active:scale-95"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-200 font-mono text-[11px] font-semibold transition active:scale-95"
             >
-              <Images className="w-3.5 h-3.5" />
+              <Images className="w-3.5 h-3.5 text-zinc-400" />
               <span>Proofs</span>
             </button>
 
             <button
               type="button"
               onClick={() => setConfessionOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-mono text-xs font-bold transition ${
-                confessionsByDate[selectedDate]
-                  ? "bg-[#D71921]/20 border-[#D71921]/50 text-[#ff868c]"
-                  : "bg-zinc-900 border-white/15 text-zinc-200 hover:border-white/35"
-              }`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-200 font-mono text-[11px] font-semibold transition active:scale-95"
             >
-              <Mic className="w-3.5 h-3.5" />
+              <Mic className="w-3.5 h-3.5 text-zinc-400" />
               <span>Confess</span>
+              {confessionsByDate[selectedDate] && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#E51D26]" />
+              )}
             </button>
 
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
@@ -915,7 +910,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 font-mono text-xs font-bold transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 font-mono text-[11px] font-bold transition shadow-sm active:scale-95"
             >
               <Calendar className="w-3.5 h-3.5" />
               <span>Calendar</span>
@@ -925,9 +920,9 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               type="button"
               onClick={toggleFullscreen}
               aria-label="Toggle Fullscreen"
-              className="p-2 rounded-xl bg-zinc-900 border border-white/10 hover:border-white/30 text-zinc-200 transition"
+              className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-300 transition"
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
           </div>
         </header>
@@ -938,11 +933,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         <button
           type="button"
           onClick={() => setConfessionOpen(true)}
-          className="w-full text-left rounded-xl border border-[#D71921]/40 bg-gradient-to-r from-[#D71921]/20 via-zinc-950/80 to-transparent px-3.5 py-2 flex items-center justify-between gap-2 transition hover:border-[#D71921]/70"
+          className="w-full text-left rounded-xl border border-[#D71921]/30 bg-gradient-to-r from-[#D71921]/15 via-[#121216]/80 to-transparent px-3.5 py-1.5 flex items-center justify-between gap-2 transition hover:border-[#D71921]/60"
         >
           <span className="inline-flex items-center gap-2 min-w-0">
-            <ShieldAlert className="w-4 h-4 text-[#ff6b72] shrink-0" />
-            <span className="text-[11px] font-mono text-zinc-100 truncate">
+            <ShieldAlert className="w-3.5 h-3.5 text-[#ff6b72] shrink-0" />
+            <span className="text-[11px] font-mono text-zinc-200 truncate">
               <strong className="text-[#ff868c]">
                 {antiRepeatShield.count >= 2
                   ? `REPEAT ALERT (${antiRepeatShield.count}x): ${antiRepeatShield.tag}`
@@ -951,13 +946,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               — {antiRepeatShield.rule}
             </span>
           </span>
-          <span className="font-mono text-[10px] text-zinc-400 shrink-0">MIRROR</span>
+          <span className="font-mono text-[10px] text-zinc-500 shrink-0">MIRROR</span>
         </button>
       )}
 
-            {/* PRE-MIDNIGHT 9:30 PM IST DAY-CLOSING ALERT */}
+      {/* PRE-MIDNIGHT 9:30 PM IST DAY-CLOSING ALERT */}
       {showClosingAlert && (
-        <div className="rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-[#D71921]/20 to-amber-500/10 px-3.5 py-2 flex items-center justify-between gap-2 font-mono text-[11px] text-amber-200">
+        <div className="rounded-xl border border-amber-400/30 bg-gradient-to-r from-amber-500/15 via-[#D71921]/15 to-transparent px-3.5 py-1.5 flex items-center justify-between gap-2 font-mono text-[11px] text-amber-200">
           <span className="inline-flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span>
@@ -968,7 +963,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             <button
               type="button"
               onClick={() => selectSlide(nextUpSlideIdx)}
-              className="px-2.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-bold text-[10px] shrink-0"
+              className="px-2.5 py-0.5 rounded-full bg-white text-zinc-950 font-bold text-[10px] shrink-0"
             >
               FINISH →
             </button>
@@ -986,112 +981,112 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </div>
       )}
 
-      {/* DESKTOP/TABLET PROGRESS BAR & PILLS (Phone uses Story-Segments inside the Visual Card!) */}
+      {/* DESKTOP/TABLET WHISPER-THIN AMBIENT PROGRESS RIBBON (replaces bulky second box) */}
       {!isPhone && (
-        <section className="rounded-2xl border border-white/[0.08] bg-[#131318]/80 backdrop-blur-xl px-4 py-2.5 space-y-2.5">
+        <section className="w-full max-w-[860px] mx-auto px-1 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="font-mono font-bold text-sm tracking-wide text-white uppercase">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="font-mono font-semibold text-xs tracking-[0.1em] text-zinc-200 uppercase">
                 {formatReadableDate(selectedDate)}
               </h2>
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold border ${
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold border ${
                   dateStatus === "today"
-                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
+                    ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/25"
                     : dateStatus === "past"
-                    ? "bg-zinc-800 text-zinc-400 border-white/10"
-                    : "bg-sky-500/15 text-sky-300 border-sky-400/35"
+                    ? "bg-white/[0.04] text-zinc-400 border-white/[0.09]"
+                    : "bg-sky-500/10 text-sky-300 border-sky-400/25"
                 }`}
               >
-                {dateStatus === "today" ? "● TODAY · LIVE" : dateStatus === "past" ? "🔒 CLOSED · PAST" : "🔒 LOCKED · FUTURE"}
+                {dateStatus === "today" ? "● LIVE" : dateStatus === "past" ? "🔒 PAST" : "🔒 FUTURE"}
               </span>
               {selectedDayClasses.length === 0 && nextScheduledDate && (
                 <button
                   type="button"
                   onClick={() => goToDate(nextScheduledDate)}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/30 font-mono text-[10px] font-semibold text-sky-300 hover:bg-sky-500/25 transition"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.04] hover:bg-white/[0.09] border border-white/[0.09] font-mono text-[10px] text-zinc-300 transition"
                 >
-                  <Sparkles className="w-3 h-3" />
-                  <span>Preview Batch: {nextScheduledDate.slice(5)} →</span>
+                  <Sparkles className="w-3 h-3 text-sky-400" />
+                  <span>Batch {nextScheduledDate.slice(5)} →</span>
                 </button>
               )}
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <span className="font-mono text-xs text-zinc-400">
-                <strong className="text-white">{completedTotal}</strong>/{totalTasksCount} ·{" "}
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {daySlides.map((slide, idx) => {
+                  const isActive = idx === activeSlideIdx;
+                  const isNext = idx === nextUpSlideIdx && dateStatus === "today";
+                  if (slide.kind === "class") {
+                    const theme = getSubjectTheme(slide.lecture.sub_subject);
+                    return (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        onClick={() => selectSlide(idx)}
+                        className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border font-mono text-[10px] transition-all ${
+                          isActive
+                            ? "bg-white text-zinc-950 border-white font-bold"
+                            : slide.lecture.isCompleted
+                            ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/25"
+                            : "bg-white/[0.04] text-zinc-400 border-white/[0.08] hover:text-white"
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-zinc-950" : theme.dot}`} />
+                        <span>{theme.shortLabel}</span>
+                        {isNext && !slide.lecture.isCompleted && <Zap className="w-2.5 h-2.5 text-amber-400" />}
+                        {slide.lecture.isCompleted && <Check className="w-2.5 h-2.5 text-emerald-400" />}
+                      </button>
+                    );
+                  }
+                  const goalDone = Boolean(selectedGoal?.activity_type);
+                  const autoCrossed = dateStatus === "past" && !goalDone;
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      onClick={() => selectSlide(idx)}
+                      className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border font-mono text-[10px] transition-all ${
+                        isActive
+                          ? "bg-white text-zinc-950 border-white font-bold"
+                          : goalDone
+                          ? "bg-emerald-500/12 text-emerald-300 border-emerald-500/30"
+                          : autoCrossed
+                          ? "bg-[#D71921]/15 text-[#ff7b81] border-[#D71921]/30"
+                          : "bg-white/[0.04] text-zinc-400 border-white/[0.08] hover:text-white"
+                      }`}
+                    >
+                      <Dumbbell className="w-2.5 h-2.5" />
+                      <span>{goalDone ? selectedGoal?.activity_type?.toUpperCase() : autoCrossed ? "MISSED" : "GOAL"}</span>
+                      {goalDone && <Check className="w-2.5 h-2.5" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span className="font-mono text-[11px] text-zinc-500">
+                <strong className="text-zinc-200">{completedTotal}</strong>/{totalTasksCount} ·{" "}
                 <strong className="text-emerald-400">{progressPct}%</strong>
               </span>
+
               {!isLocked && (
                 <button
                   type="button"
                   onClick={() => setShowAddForm((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 font-mono text-[11px] font-semibold text-zinc-100"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] font-mono text-[10px] font-semibold text-zinc-200 transition"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Block</span>
+                  <Plus className="w-3 h-3" />
+                  <span>Block</span>
                 </button>
               )}
             </div>
           </div>
 
-          <div className="h-1 w-full rounded-full bg-zinc-800/90 overflow-hidden">
+          <div className="h-[2px] w-full rounded-full bg-white/[0.07] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#D71921] via-amber-400 to-emerald-400 transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-zinc-200 via-emerald-300 to-emerald-400 transition-all duration-500"
               style={{ width: `${progressPct}%` }}
             />
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {daySlides.map((slide, idx) => {
-              const isActive = idx === activeSlideIdx;
-              const isNext = idx === nextUpSlideIdx && dateStatus === "today";
-              if (slide.kind === "class") {
-                const theme = getSubjectTheme(slide.lecture.sub_subject);
-                return (
-                  <button
-                    key={slide.id}
-                    type="button"
-                    onClick={() => selectSlide(idx)}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-mono text-[11px] transition-all ${
-                      isActive
-                        ? "bg-white text-zinc-950 border-white font-bold shadow-md"
-                        : slide.lecture.isCompleted
-                        ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/30"
-                        : "bg-zinc-900/80 text-zinc-300 border-white/10 hover:border-white/30"
-                    }`}
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-[#D71921]" : theme.dot}`} />
-                    <span>{theme.shortLabel}</span>
-                    <span className="opacity-70">{slide.lecture.effectiveStart}</span>
-                    {isNext && !slide.lecture.isCompleted && <Zap className="w-3 h-3 text-amber-400" />}
-                    {slide.lecture.isCompleted && <Check className="w-3 h-3 text-emerald-400" />}
-                  </button>
-                );
-              }
-              const goalDone = Boolean(selectedGoal?.activity_type);
-              const autoCrossed = dateStatus === "past" && !goalDone;
-              return (
-                <button
-                  key={slide.id}
-                  type="button"
-                  onClick={() => selectSlide(idx)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border font-mono text-[11px] transition-all ${
-                    isActive
-                      ? "bg-emerald-400 text-zinc-950 border-emerald-300 font-bold"
-                      : goalDone
-                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/35"
-                      : autoCrossed
-                      ? "bg-[#D71921]/20 text-[#ff6b72] border-[#D71921]/40"
-                      : "bg-zinc-900/80 text-zinc-300 border-white/10 hover:border-white/30"
-                  }`}
-                >
-                  <Dumbbell className="w-3 h-3" />
-                  <span>{goalDone ? selectedGoal?.activity_type?.toUpperCase() : autoCrossed ? "✕ MISSED" : "GOAL"}</span>
-                  {goalDone && <Check className="w-3 h-3" />}
-                </button>
-              );
-            })}
           </div>
         </section>
       )}
@@ -1100,7 +1095,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {showAddForm && !isLocked && (
         <form
           onSubmit={handleAddCustomClass}
-          className="p-3 rounded-2xl bg-[#16161d] border border-white/15 grid grid-cols-2 sm:grid-cols-4 gap-2"
+          className="w-full max-w-[860px] mx-auto p-3 rounded-2xl bg-[#141419]/95 border border-white/[0.12] grid grid-cols-2 sm:grid-cols-4 gap-2"
         >
           <select
             value={newSub}
@@ -1128,7 +1123,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           <button
             type="submit"
             disabled={savingCustom}
-            className="col-span-2 sm:col-span-1 px-4 py-2 rounded-xl bg-[#D71921] hover:bg-[#b9151c] text-white font-mono text-xs font-bold disabled:opacity-40"
+            className="col-span-2 sm:col-span-1 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-mono text-xs font-bold disabled:opacity-40 transition"
           >
             {savingCustom ? "Saving..." : "+ Add Today"}
           </button>
@@ -1137,16 +1132,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
       {/* ===================================================================== */}
       {/* CENTER STAGE: Specialized Full-Bleed Color Visual Card (Phone)        */}
-      {/* vs Spatial 3D Card Deck (Desktop / Tablet)                            */}
+      {/* vs Luxury 2-Column Apple Editorial Split Card (Desktop / Tablet)      */}
       {/* ===================================================================== */}
       <main
-        className="flex-1 flex items-center justify-center"
+        className="flex-1 flex items-center justify-center py-1"
         onMouseEnter={() => setHoverPaused(true)}
         onMouseLeave={() => setHoverPaused(false)}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
       >
-        <div className="w-full flex items-center justify-center gap-3 sm:gap-5">
+        <div className="w-full flex items-center justify-center gap-4">
           {renderPeekCard(prevIdx, "left")}
 
           {currentSlide && currentSlide.kind === "class" ? (
@@ -1155,13 +1150,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               const theme = getSubjectTheme(lec.sub_subject);
               const isExpanded = expandedSlideId === currentSlide.id;
 
-              /* SPECIALIZED VISUAL-FIRST PHONE CARD (Minimal text, Max color & visual imagery) */
+              /* SPECIALIZED VISUAL-FIRST PHONE CARD */
               if (isPhone) {
                 return (
                   <article
                     key={`${currentSlide.id}-${slideTickKey}`}
                     className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative w-full min-h-[70dvh] rounded-[34px] border overflow-hidden bg-gradient-to-b ${theme.phoneBg} shadow-[0_24px_70px_rgba(0,0,0,0.75)] flex flex-col justify-between p-4 ${
-                      lec.isCompleted ? "border-emerald-400/60" : theme.ring
+                      lec.isCompleted ? "border-emerald-400/50" : theme.ring
                     }`}
                   >
                     {/* Story-Style Color Progress Segments */}
@@ -1181,7 +1176,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             type="button"
                             aria-label={`Card ${idx + 1}`}
                             onClick={() => selectSlide(idx)}
-                            className="h-1.5 flex-1 rounded-full bg-white/15 overflow-hidden"
+                            className="h-1 flex-1 rounded-full bg-white/15 overflow-hidden"
                           >
                             <div
                               className="h-full rounded-full transition-all duration-300"
@@ -1198,7 +1193,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
                     {/* Top Visual Badges */}
                     <div className="relative z-10 flex items-center justify-between mt-3">
-                      <span className={`px-3 py-1 rounded-full font-mono text-[11px] font-extrabold ${theme.pillSolid}`}>
+                      <span className={`px-3 py-1 rounded-full font-mono text-[11px] font-bold border ${theme.badge}`}>
                         {theme.shortLabel}
                       </span>
                       <div className="flex items-center gap-1.5">
@@ -1225,7 +1220,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     {/* Minimal Bold Title + Action */}
                     <div className="relative z-10 space-y-4">
                       <div className="space-y-1">
-                        <h3 className="text-2xl font-extrabold tracking-tight text-white leading-tight line-clamp-2">
+                        <h3 className="text-2xl font-bold tracking-tight text-white leading-tight line-clamp-2">
                           {lec.chapter}
                         </h3>
                         <div className="flex items-center gap-2 font-mono text-xs text-white/70">
@@ -1246,13 +1241,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                         type="button"
                         disabled={isLocked}
                         onClick={() => handleToggleClassDone(lec)}
-                        className={`w-full py-4 rounded-2xl font-mono text-sm font-extrabold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-40 ${
+                        className={`w-full py-4 rounded-2xl font-mono text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-40 ${
                           lec.isCompleted
-                            ? "bg-emerald-400 text-zinc-950 shadow-xl shadow-emerald-500/30"
-                            : `${theme.pillSolid} shadow-xl`
+                            ? "bg-emerald-500/20 border border-emerald-400/55 text-emerald-200"
+                            : "bg-white text-zinc-950 shadow-xl"
                         }`}
                       >
-                        <Check className="w-5 h-5" />
+                        <Check className="w-4 h-4" />
                         <span>
                           {isLocked
                             ? dateStatus === "past"
@@ -1268,159 +1263,155 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 );
               }
 
-              /* DESKTOP & TABLET SPATIAL HERO CARD */
+              /* DESKTOP & TABLET LUXURY 2-COLUMN EDITORIAL SPLIT CLASS CARD */
               return (
                 <article
                   key={`${currentSlide.id}-${slideTickKey}`}
-                  className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[32px] border transition-all duration-500 bg-[#141419]/95 backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] flex flex-col justify-between ${
-                    lec.isCompleted ? "border-emerald-400/55" : theme.ring
-                  } ${viewportMode === "tablet" ? "w-[460px] min-h-[430px]" : "w-[540px] min-h-[450px]"}`}
+                  className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[32px] border border-white/[0.11] bg-[#111115]/95 backdrop-blur-2xl shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.08)] w-full ${
+                    viewportMode === "tablet" ? "max-w-[720px]" : "max-w-[860px]"
+                  }`}
                 >
-                  <div className="h-[3px] w-full bg-white/[0.06] overflow-hidden">
-                    {isAutoSlideRunning && (
+                  {isAutoSlideRunning && (
+                    <div className="absolute top-0 left-0 right-0 z-20 h-[2px] bg-white/[0.06] overflow-hidden">
                       <div
                         key={`bar-${activeSlideIdx}-${slideTickKey}`}
                         className="h-full w-full animate-slide-progress"
                         style={{ background: `linear-gradient(90deg, ${theme.accent}, #ffffff)` }}
                       />
-                    )}
-                  </div>
-
-                  <div className={`pointer-events-none absolute inset-0 bg-gradient-to-b ${theme.glow} opacity-65`} />
-
-                  <div className="relative z-10 px-6 pt-5 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`px-3 py-1 rounded-full font-mono text-[11px] font-bold border ${theme.badge}`}>
-                        {lec.sub_subject.toUpperCase()}
-                      </span>
-                      {isCurrentNextUp && !lec.isCompleted && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 font-mono text-[10px] font-extrabold">
-                          <Zap className="w-3 h-3 fill-zinc-950" />
-                          NEXT UP
-                        </span>
-                      )}
                     </div>
-                    <span className="font-mono text-[11px] text-zinc-400">
-                      {String(activeSlideIdx + 1).padStart(2, "0")}/{String(daySlides.length).padStart(2, "0")}
-                    </span>
-                  </div>
+                  )}
 
-                  <div
-                    onClick={() => setExpandedSlideId(isExpanded ? null : currentSlide.id)}
-                    className="relative z-10 mx-6 my-3 rounded-2xl border border-white/[0.08] bg-zinc-950/75 flex items-center justify-center py-4 px-4 cursor-pointer group hover:border-white/20 transition"
-                  >
-                    <SubjectArtwork
-                      subject={lec.sub_subject}
-                      className="w-60 h-36 transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <span className="absolute bottom-2.5 right-3 font-mono text-[10px] text-zinc-500 group-hover:text-zinc-300">
-                      {isExpanded ? "COLLAPSE" : "TOPICS"}
-                    </span>
-                  </div>
-
-                  <div className="relative z-10 px-6 pb-2 space-y-2">
-                    <h3 className="text-2xl font-bold tracking-tight text-white leading-snug">{lec.chapter}</h3>
-                    <p className="font-mono text-[11px] text-zinc-400">
-                      {lec.faculty} · {lec.mode}
-                    </p>
-                    {lec.topic && (
-                      <p className={`text-[13px] text-zinc-300/90 leading-relaxed ${isExpanded ? "" : "line-clamp-2"}`}>
-                        {lec.topic}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="relative z-10 px-6 py-4 mt-2 border-t border-white/[0.08] bg-black/25 flex items-center justify-between gap-3">
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-white/15 font-mono text-xs text-zinc-300">
-                      <Clock className="w-3.5 h-3.5 text-zinc-400" />
-                      <input
-                        type="time"
-                        disabled={isLocked}
-                        value={lec.effectiveStart}
-                        onFocus={() => setEditingPaused(true)}
-                        onBlur={() => setEditingPaused(false)}
-                        onChange={(e) => handleTimeChange(lec, e.target.value)}
-                        className="bg-transparent text-white font-bold focus:outline-none disabled:opacity-40"
-                      />
-                    </label>
-
-                    <button
-                      type="button"
-                      disabled={isLocked}
-                      onClick={() => handleToggleClassDone(lec)}
-                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl font-mono text-sm font-bold transition-all disabled:opacity-40 ${
-                        lec.isCompleted
-                          ? "bg-emerald-400 text-zinc-950 hover:bg-emerald-300 shadow-lg shadow-emerald-500/25"
-                          : "bg-white text-zinc-950 hover:bg-zinc-200"
-                      }`}
+                  <div className="grid grid-cols-12 min-h-[420px]">
+                    {/* LEFT 6 COLS: Luminous Subject Artwork Gallery Frame */}
+                    <div
+                      onClick={() => setExpandedSlideId(isExpanded ? null : currentSlide.id)}
+                      className="col-span-6 relative overflow-hidden border-r border-white/[0.07] bg-zinc-950/80 flex flex-col justify-between p-6 cursor-pointer group"
                     >
-                      {isLocked ? <Lock className="w-4 h-4" /> : <Check className="w-4 h-4" />}
-                      <span>
-                        {isLocked
-                          ? dateStatus === "past"
-                            ? "CLOSED"
-                            : "LOCKED"
-                          : lec.isCompleted
-                          ? "DONE ✓"
-                          : "MARK DONE"}
-                      </span>
-                    </button>
+                      <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.glow} opacity-60`} />
+
+                      <div className="relative z-10 flex items-center justify-between gap-2">
+                        <span className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold border ${theme.badge}`}>
+                          {lec.sub_subject.toUpperCase()}
+                        </span>
+                        <span className="font-mono text-[10px] text-zinc-500">
+                          {String(activeSlideIdx + 1).padStart(2, "0")} / {String(daySlides.length).padStart(2, "0")}
+                        </span>
+                      </div>
+
+                      <div className="relative z-10 flex-1 flex items-center justify-center py-4">
+                        <SubjectArtwork
+                          subject={lec.sub_subject}
+                          className="w-64 h-44 transition-transform duration-700 group-hover:scale-105"
+                        />
+                      </div>
+
+                      <div className="relative z-10 flex items-center justify-between">
+                        {isCurrentNextUp && !lec.isCompleted ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-zinc-950 font-mono text-[10px] font-extrabold">
+                            <Zap className="w-3 h-3 fill-zinc-950" />
+                            NEXT UP
+                          </span>
+                        ) : (
+                          <span className="font-mono text-[10px] text-zinc-500">
+                            {lec.lecture_no}
+                          </span>
+                        )}
+                        <span className="font-mono text-[10px] text-zinc-500 group-hover:text-zinc-300 transition">
+                          {isExpanded ? "LESS" : "TOPICS"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* RIGHT 6 COLS: Airy Editorial Details & Controls */}
+                    <div className="col-span-6 p-7 flex flex-col justify-between gap-6">
+                      <div className="space-y-3">
+                        <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-500">
+                          {lec.mode} · {lec.faculty}
+                        </p>
+                        <h3 className="text-2xl lg:text-[26px] font-semibold tracking-tight text-white leading-snug">
+                          {lec.chapter}
+                        </h3>
+                        {lec.topic && (
+                          <p className={`text-sm text-zinc-400 leading-relaxed ${isExpanded ? "" : "line-clamp-4"}`}>
+                            {lec.topic}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="space-y-3 pt-4 border-t border-white/[0.07]">
+                        <div className="flex items-center justify-between gap-3">
+                          <label className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] font-mono text-xs text-zinc-300">
+                            <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                            <input
+                              type="time"
+                              disabled={isLocked}
+                              value={lec.effectiveStart}
+                              onFocus={() => setEditingPaused(true)}
+                              onBlur={() => setEditingPaused(false)}
+                              onChange={(e) => handleTimeChange(lec, e.target.value)}
+                              className="bg-transparent text-white font-semibold focus:outline-none disabled:opacity-40"
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => handleToggleClassDone(lec)}
+                            className={`flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs font-bold transition-all active:scale-[0.98] disabled:opacity-40 ${
+                              lec.isCompleted
+                                ? "bg-emerald-500/18 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/25"
+                                : "bg-white text-zinc-950 hover:bg-zinc-200 shadow-sm"
+                            }`}
+                          >
+                            {isLocked ? <Lock className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
+                            <span>
+                              {isLocked
+                                ? dateStatus === "past"
+                                  ? "CLOSED"
+                                  : "LOCKED"
+                                : lec.isCompleted
+                                ? "COMPLETED ✓"
+                                : "MARK DONE"}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </article>
               );
             })()
-          ) : (
-            /* PHYSICAL GOAL HERO CARD (Specialized Visual Phone vs Desktop) */
+          ) : isPhone ? (
+            /* PHONE PHYSICAL GOAL VISUAL CARD (Uncropped 4:3 Portrait Frame + Calm Luxury Glass) */
             <article
-              key={`workout-${selectedDate}-${slideTickKey}`}
-              className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[34px] border border-emerald-400/45 shadow-[0_24px_80px_rgba(0,0,0,0.7)] flex flex-col justify-between ${
-                isPhone
-                  ? "w-full min-h-[70dvh] bg-gradient-to-b from-[#063826] via-[#131318] to-[#0a0a0d] p-4"
-                  : viewportMode === "tablet"
-                  ? "w-[460px] min-h-[440px] bg-[#141419]/95 backdrop-blur-2xl"
-                  : "w-[540px] min-h-[460px] bg-[#141419]/95 backdrop-blur-2xl"
-              }`}
+              key={`workout-phone-${selectedDate}-${slideTickKey}`}
+              className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative w-full min-h-[70dvh] rounded-[34px] border border-white/[0.12] bg-gradient-to-b from-[#0b231b] via-[#111115] to-[#0a0a0d] shadow-[0_24px_70px_rgba(0,0,0,0.75)] flex flex-col justify-between p-4`}
             >
-              {/* Phone Story Progress Segments */}
-              {isPhone ? (
-                <div className="relative z-10 flex items-center gap-1.5 mb-2">
-                  {daySlides.map((s, idx) => {
-                    const sDone =
-                      s.kind === "class"
-                        ? s.lecture.isCompleted
-                        : Boolean(selectedGoal?.activity_type);
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => selectSlide(idx)}
-                        className="h-1.5 flex-1 rounded-full bg-white/15 overflow-hidden"
-                      >
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: sDone || idx === activeSlideIdx ? "100%" : "0%",
-                            backgroundColor: sDone ? "#34d399" : "#10b981",
-                          }}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="h-[3px] w-full bg-white/[0.06] overflow-hidden">
-                  {isAutoSlideRunning && (
-                    <div
-                      key={`bar-workout-${slideTickKey}`}
-                      className="h-full w-full bg-gradient-to-r from-emerald-400 to-[#D71921] animate-slide-progress"
-                    />
-                  )}
-                </div>
-              )}
+              <div className="relative z-10 flex items-center gap-1.5 mb-2">
+                {daySlides.map((s, idx) => {
+                  const sDone =
+                    s.kind === "class"
+                      ? s.lecture.isCompleted
+                      : Boolean(selectedGoal?.activity_type);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => selectSlide(idx)}
+                      className="h-1 flex-1 rounded-full bg-white/15 overflow-hidden"
+                    >
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: sDone || idx === activeSlideIdx ? "100%" : "0%",
+                          backgroundColor: sDone ? "#34d399" : "#10b981",
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
 
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-emerald-500/20 via-[#D71921]/10 to-transparent opacity-70" />
-
-              {/* Full-bleed Photo / Visual Poster */}
               <label
                 onClick={(e) => {
                   if (isLocked && remotePhotoUrl) {
@@ -1428,23 +1419,22 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     setGalleryOpen(true);
                   }
                 }}
-                className={`relative z-10 block overflow-hidden border border-white/10 bg-zinc-950/75 cursor-pointer group ${
-                  isPhone ? "h-56 rounded-3xl my-2" : "mx-6 mt-5 h-40 rounded-2xl"
-                }`}
+                className="relative z-10 block aspect-[4/3] w-full rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 cursor-pointer my-2"
               >
                 {previewUrl || remotePhotoUrl ? (
                   <img
                     src={previewUrl || remotePhotoUrl || ""}
                     alt="Workout proof"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-cover object-top"
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center">
-                    <SubjectArtwork subject="Workout" className={isPhone ? "w-64 h-40" : "w-56 h-32"} />
+                    <SubjectArtwork subject="Workout" className="w-64 h-40" />
                   </div>
                 )}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/75 to-transparent" />
                 {!isLocked && (
-                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-white/20 text-white font-mono text-[11px] font-bold">
+                  <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-white font-mono text-[10px] font-semibold">
                     <Camera className="w-3.5 h-3.5 text-emerald-400" />
                     <span>{previewUrl || remotePhotoUrl ? "CHANGE" : "PHOTO"}</span>
                   </span>
@@ -1459,21 +1449,19 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 />
               </label>
 
-              {/* Visual Activity Tiles + Compact Inputs */}
-              <div className={`relative z-10 flex flex-col gap-3 ${isPhone ? "pt-2" : "px-6 pb-5 pt-3"}`}>
+              <div className="relative z-10 flex flex-col gap-3 pt-1">
                 {dateStatus === "past" && !selectedGoal?.activity_type && (
-                  <div className="p-2.5 rounded-xl border border-[#D71921] bg-[#D71921]/20 text-[#ff7b81] font-mono text-[11px] font-bold text-center">
+                  <div className="p-2 rounded-xl border border-[#D71921]/40 bg-[#D71921]/15 text-[#ff7b81] font-mono text-[11px] font-semibold text-center">
                     ✕ MISSED · CLOSED
                   </div>
                 )}
 
                 {dateStatus === "future" && (
-                  <div className="p-2.5 rounded-xl border border-sky-400/35 bg-sky-500/15 text-sky-200 font-mono text-[11px] font-bold text-center">
+                  <div className="p-2 rounded-xl border border-sky-400/30 bg-sky-500/10 text-sky-200 font-mono text-[11px] font-semibold text-center">
                     🔒 UNLOCKS ON {selectedDate}
                   </div>
                 )}
 
-                {/* 3 Tactile Icon Activity Tiles */}
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
@@ -1487,10 +1475,10 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       type="button"
                       disabled={isLocked}
                       onClick={() => setDraftGoalType(id)}
-                      className={`py-3 rounded-2xl border flex flex-col items-center justify-center gap-1 font-mono text-xs font-bold transition disabled:opacity-40 ${
+                      className={`py-3 rounded-2xl border flex flex-col items-center justify-center gap-1 font-mono text-xs font-semibold transition disabled:opacity-40 ${
                         draftGoalType === id
-                          ? "border-emerald-400 bg-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/25"
-                          : "border-white/10 bg-zinc-900/80 text-zinc-200 hover:border-white/30"
+                          ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.12)]"
+                          : "border-white/[0.08] bg-white/[0.04] text-zinc-400"
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -1499,7 +1487,6 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                   ))}
                 </div>
 
-                {/* Optional quick metrics (minimal on phone) */}
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="number"
@@ -1509,7 +1496,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     onFocus={() => setEditingPaused(true)}
                     onBlur={() => setEditingPaused(false)}
                     onChange={(e) => setDraftDuration(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl bg-zinc-950/85 border border-white/15 text-xs font-mono disabled:opacity-40"
+                    className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/25 disabled:opacity-40"
                   />
                   <input
                     type="text"
@@ -1519,28 +1506,15 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     onFocus={() => setEditingPaused(true)}
                     onBlur={() => setEditingPaused(false)}
                     onChange={(e) => setDraftDistance(e.target.value)}
-                    className="px-3 py-2.5 rounded-xl bg-zinc-950/85 border border-white/15 text-xs disabled:opacity-40"
+                    className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white/25 disabled:opacity-40"
                   />
                 </div>
-
-                {!isPhone && (
-                  <input
-                    type="text"
-                    disabled={isLocked}
-                    placeholder="Session Note"
-                    value={draftNote}
-                    onFocus={() => setEditingPaused(true)}
-                    onBlur={() => setEditingPaused(false)}
-                    onChange={(e) => setDraftNote(e.target.value)}
-                    className="px-3 py-2 rounded-xl bg-zinc-950/85 border border-white/15 text-xs disabled:opacity-40"
-                  />
-                )}
 
                 <button
                   type="button"
                   disabled={isLocked || uploadingB2}
                   onClick={handleSaveGoal}
-                  className="w-full py-3.5 rounded-2xl bg-emerald-400 hover:bg-emerald-300 text-zinc-950 font-mono text-sm font-extrabold disabled:opacity-40 transition shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2"
+                  className="w-full py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-zinc-950 font-mono text-xs font-extrabold disabled:opacity-40 transition shadow-lg flex items-center justify-center gap-2 active:scale-[0.98]"
                 >
                   {isLocked ? (
                     <>
@@ -1561,6 +1535,224 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 </button>
               </div>
             </article>
+          ) : (
+            /* DESKTOP & TABLET LUXURY 2-COLUMN APPLE EDITORIAL SPLIT WORKOUT CARD */
+            <article
+              key={`workout-desktop-${selectedDate}-${slideTickKey}`}
+              className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[32px] border border-white/[0.11] bg-[#111115]/95 backdrop-blur-2xl shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.08)] w-full ${
+                viewportMode === "tablet" ? "max-w-[720px]" : "max-w-[860px]"
+              }`}
+            >
+              {isAutoSlideRunning && (
+                <div className="absolute top-0 left-0 right-0 z-20 h-[2px] bg-white/[0.06] overflow-hidden">
+                  <div
+                    key={`bar-workout-${slideTickKey}`}
+                    className="h-full w-full bg-gradient-to-r from-emerald-400 to-white animate-slide-progress"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-12 min-h-[430px]">
+                {/* LEFT 6 COLS: Tall Portrait-Safe Photo Gallery Frame (object-top = zero cropped faces!) */}
+                <label
+                  onClick={(e) => {
+                    if (isLocked && remotePhotoUrl) {
+                      e.preventDefault();
+                      setGalleryOpen(true);
+                    }
+                  }}
+                  className="col-span-6 relative overflow-hidden border-r border-white/[0.07] bg-zinc-950 cursor-pointer group block min-h-[430px]"
+                >
+                  {previewUrl || remotePhotoUrl ? (
+                    <img
+                      src={previewUrl || remotePhotoUrl || ""}
+                      alt="Workout proof"
+                      className="w-full h-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-950/35 via-zinc-950 to-zinc-950 p-6">
+                      <SubjectArtwork subject="Workout" className="w-64 h-44 opacity-90" />
+                      <p className="mt-3 font-mono text-[11px] text-zinc-500">
+                        {isLocked ? "No proof photo recorded" : "Tap to attach daily proof photo"}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Subtle cinematic bottom scrim for effortless badge contrast */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+
+                  {/* Top-Left Floating Frosted Status Pill */}
+                  <div className="absolute top-4 left-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 font-mono text-[10px] font-semibold text-zinc-100">
+                    <span className={`w-1.5 h-1.5 rounded-full ${selectedGoal?.activity_type ? "bg-emerald-400" : "bg-zinc-400"}`} />
+                    <span>
+                      {selectedGoal?.activity_type
+                        ? `${selectedGoal.activity_type.toUpperCase()}${selectedGoal.duration_minutes ? ` · ${selectedGoal.duration_minutes} MIN` : ""}`
+                        : "PHYSICAL PROOF"}
+                    </span>
+                  </div>
+
+                  {/* Bottom-Right Floating Action Pill */}
+                  {!isLocked ? (
+                    <span className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/65 hover:bg-black/80 backdrop-blur-md border border-white/20 text-white font-mono text-[11px] font-semibold transition">
+                      <Camera className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{previewUrl || remotePhotoUrl ? "Change Photo" : "Add Photo"}</span>
+                    </span>
+                  ) : remotePhotoUrl ? (
+                    <span className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-black/65 backdrop-blur-md border border-white/20 text-zinc-100 font-mono text-[11px] font-semibold">
+                      <Images className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Open Gallery</span>
+                    </span>
+                  ) : null}
+
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    disabled={isLocked}
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                    className="hidden"
+                  />
+                </label>
+
+                {/* RIGHT 6 COLS: Airy Spacious Controls (Zero harsh neon fill) */}
+                <div className="col-span-6 p-7 flex flex-col justify-between gap-5">
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-500">
+                          DAILY DISCIPLINE
+                        </p>
+                        <h3 className="text-xl font-semibold tracking-tight text-white mt-0.5">
+                          {selectedGoal?.activity_type ? `${selectedGoal.activity_type} Logged` : "Physical Goal"}
+                        </h3>
+                      </div>
+                      {isLocked && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] font-mono text-[10px] text-zinc-400">
+                          <Lock className="w-3 h-3" />
+                          {dateStatus === "past" ? "READ-ONLY" : "LOCKED"}
+                        </span>
+                      )}
+                    </div>
+
+                    {dateStatus === "past" && !selectedGoal?.activity_type && (
+                      <div className="p-2.5 rounded-xl border border-[#D71921]/35 bg-[#D71921]/12 text-[#ff7b81] font-mono text-[11px] font-semibold text-center">
+                        ✕ MISSED · PERMANENTLY CLOSED
+                      </div>
+                    )}
+
+                    {dateStatus === "future" && (
+                      <div className="p-2.5 rounded-xl border border-sky-400/25 bg-sky-500/10 text-sky-200 font-mono text-[11px] font-semibold text-center">
+                        🔒 UNLOCKS ON {selectedDate}
+                      </div>
+                    )}
+
+                    {/* 3 Refined Luminance-Glass Activity Tiles */}
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {(
+                        [
+                          { id: "Run", icon: Flame },
+                          { id: "Gym", icon: Dumbbell },
+                          { id: "Walking", icon: Footprints },
+                        ] as const
+                      ).map(({ id, icon: Icon }) => {
+                        const selected = draftGoalType === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            disabled={isLocked}
+                            onClick={() => setDraftGoalType(id)}
+                            className={`py-3.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 font-mono text-xs font-semibold transition-all disabled:opacity-40 ${
+                              selected
+                                ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.12)]"
+                                : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200"
+                            }`}
+                          >
+                            <Icon className={`w-4 h-4 ${selected ? "text-emerald-300" : "text-zinc-500"}`} />
+                            <span>{id}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Clean Minimalist Metric Inputs */}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <span className="block font-mono text-[9px] tracking-[0.14em] uppercase text-zinc-500 pl-1">
+                          Duration (Min)
+                        </span>
+                        <input
+                          type="number"
+                          disabled={isLocked}
+                          placeholder="e.g. 50"
+                          value={draftDuration}
+                          onFocus={() => setEditingPaused(true)}
+                          onBlur={() => setEditingPaused(false)}
+                          onChange={(e) => setDraftDuration(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.09] text-xs font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-white/25 disabled:opacity-40 transition"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <span className="block font-mono text-[9px] tracking-[0.14em] uppercase text-zinc-500 pl-1">
+                          Km / Sets
+                        </span>
+                        <input
+                          type="text"
+                          disabled={isLocked}
+                          placeholder="e.g. 5km or Push"
+                          value={draftDistance}
+                          onFocus={() => setEditingPaused(true)}
+                          onBlur={() => setEditingPaused(false)}
+                          onChange={(e) => setDraftDistance(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.09] text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-white/25 disabled:opacity-40 transition"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="block font-mono text-[9px] tracking-[0.14em] uppercase text-zinc-500 pl-1">
+                        Session Note
+                      </span>
+                      <input
+                        type="text"
+                        disabled={isLocked}
+                        placeholder="How did the session feel?"
+                        value={draftNote}
+                        onFocus={() => setEditingPaused(true)}
+                        onBlur={() => setEditingPaused(false)}
+                        onChange={(e) => setDraftNote(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.03] border border-white/[0.09] text-xs text-white placeholder:text-zinc-600 focus:outline-none focus:border-white/25 disabled:opacity-40 transition"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Crisp Pure White Primary CTA */}
+                  <button
+                    type="button"
+                    disabled={isLocked || uploadingB2}
+                    onClick={handleSaveGoal}
+                    className="w-full py-3.5 rounded-2xl bg-white hover:bg-zinc-200 text-zinc-950 font-mono text-xs font-extrabold tracking-wide disabled:opacity-40 transition shadow-lg flex items-center justify-center gap-2 active:scale-[0.98]"
+                  >
+                    {isLocked ? (
+                      <>
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>{dateStatus === "past" ? "LOCKED · PAST" : "LOCKED · FUTURE"}</span>
+                      </>
+                    ) : uploadingB2 ? (
+                      <>
+                        <Upload className="w-3.5 h-3.5 animate-bounce" />
+                        <span>COMPRESSING &amp; UPLOADING...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        <span>SAVE &amp; SYNC</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </article>
           )}
 
           {renderPeekCard(nextIdx, "right")}
@@ -1568,17 +1760,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       </main>
 
       {/* BOTTOM TACTILE CARD DOCK */}
-      <footer className="rounded-2xl border border-white/[0.08] bg-[#131318]/85 backdrop-blur-2xl px-3.5 py-2 flex items-center justify-between gap-2">
+      <footer className="w-full max-w-[860px] mx-auto rounded-2xl border border-white/[0.07] bg-[#101014]/80 backdrop-blur-2xl px-3.5 py-2 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => {
             setAutoSlideEnabled((v) => !v);
             setSlideTickKey((k) => k + 1);
           }}
-          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-mono text-[10px] font-bold transition ${
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-mono text-[10px] font-semibold transition ${
             autoSlideEnabled
-              ? "bg-[#D71921]/20 text-[#ff868c] border-[#D71921]/40"
-              : "bg-zinc-900 text-zinc-400 border-white/10"
+              ? "bg-white/[0.12] text-white border-white/25"
+              : "bg-white/[0.04] text-zinc-400 border-white/[0.08] hover:text-zinc-200"
           }`}
         >
           {autoSlideEnabled ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
@@ -1605,7 +1797,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                   type="button"
                   onClick={() => selectSlide(i)}
                   aria-label={theme.shortLabel}
-                  className={`h-3 rounded-full transition-all ${active ? "w-7" : "w-3 opacity-60"}`}
+                  className={`h-2.5 rounded-full transition-all ${active ? "w-7" : "w-2.5 opacity-55"}`}
                   style={{ backgroundColor: done ? "#34d399" : theme.accent }}
                 />
               );
@@ -1616,12 +1808,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 key={s.id}
                 type="button"
                 onClick={() => selectSlide(i)}
-                className={`px-2.5 py-1 rounded-full font-mono text-[10px] font-bold transition-all ${
+                className={`px-3 py-1 rounded-full font-mono text-[10px] font-semibold transition-all ${
                   active
-                    ? "bg-white text-zinc-950 scale-105"
+                    ? "bg-white text-zinc-950"
                     : done
-                    ? "bg-emerald-500/20 text-emerald-300"
-                    : "bg-zinc-800/90 text-zinc-400 hover:text-white"
+                    ? "bg-emerald-500/15 text-emerald-300"
+                    : "bg-white/[0.05] text-zinc-400 hover:text-white"
                 }`}
               >
                 {theme.shortLabel}
@@ -1635,17 +1827,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             type="button"
             onClick={() => stepSlide(-1)}
             aria-label="Previous card"
-            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200"
+            className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 transition"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => stepSlide(1)}
             aria-label="Next card"
-            className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200"
+            className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 transition"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
       </footer>
