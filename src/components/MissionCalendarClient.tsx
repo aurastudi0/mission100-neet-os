@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookHeart,
   Calendar,
   Camera,
   ClipboardList,
@@ -40,6 +41,8 @@ import { ConfessionModal } from "@/components/ConfessionModal";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import { DailyTasksVault } from "@/components/DailyTasksVault";
+import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
+import { AuroraImage } from "@/components/AuroraImage";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
 
@@ -128,6 +131,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     confessionsByDate,
     mediaProofsByDate,
     tasksByDate,
+    diaryByDate,
+    signedUrlsByKey,
     syncStatus,
     syncError,
     saveClassOverride,
@@ -138,6 +143,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     createDailyTask,
     toggleDailyTaskDone,
     deleteDailyTask,
+    saveDiary,
     refreshNow,
   } = useScheduleSync(OWNER_USER_ID);
 
@@ -146,7 +152,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [confessionOpen, setConfessionOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
-  const [activeDayTab, setActiveDayTab] = useState<"schedule" | "tasks">("schedule");
+  const [activeDayTab, setActiveDayTab] = useState<"schedule" | "tasks" | "diary">("schedule");
+  const [uploadingClassProofId, setUploadingClassProofId] = useState<string | null>(null);
   const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
   const [calYear, setCalYear] = useState(() => Number(initialTodayIST.slice(0, 4)));
   const [calMonth, setCalMonth] = useState(() => Number(initialTodayIST.slice(5, 7)) - 1);
@@ -411,26 +418,29 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     selectedGoal?.updated_at,
   ]);
 
-  // Fetch signed Backblaze B2 read URL for synced photo
+  // Instant pre-signed Backblaze B2 read URL (0ms waterfall; fallback fetch only if absent)
   useEffect(() => {
     const key = selectedGoal?.photo_b2_key;
     if (!key) {
       setRemotePhotoUrl(null);
       return;
     }
+    if (signedUrlsByKey[key]) {
+      setRemotePhotoUrl(signedUrlsByKey[key]);
+      return;
+    }
     const controller = new AbortController();
     fetch(`/api/workout-photo/view?key=${encodeURIComponent(key)}`, {
-      cache: "no-store",
       signal: controller.signal,
     })
       .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
+      .then((json: { url?: string } | null) => {
         if (!controller.signal.aborted && json?.url) setRemotePhotoUrl(json.url);
       })
       .catch(() => {});
 
     return () => controller.abort();
-  }, [selectedGoal?.photo_b2_key]);
+  }, [selectedGoal?.photo_b2_key, signedUrlsByKey]);
 
   const selectSlide = useCallback((idx: number) => {
     setActiveSlideIdx((prev) => {
@@ -554,6 +564,34 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       }
     } else {
       notify(`Sync failed: ${res.error || "Error"}`);
+    }
+  };
+
+  const handleClassProofUpload = async (lecture: EffectiveLecture, fileList: FileList | null) => {
+    if (isLocked) return blockLockedAction();
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList).slice(0, 5);
+    setUploadingClassProofId(lecture.id);
+    let uploaded = 0;
+    try {
+      for (const file of files) {
+        const compressed = await compressWorkoutImage(file, 1280, 0.78);
+        const res = await uploadMediaProof({
+          dateISO: selectedDate,
+          category: "Study",
+          file: compressed.file,
+          caption: `${lecture.sub_subject} · ${lecture.chapter}`.slice(0, 140),
+        });
+        if (res.ok) uploaded += 1;
+        else notify(res.error || "Proof upload failed");
+      }
+      if (uploaded > 0) {
+        notify(`✓ ${uploaded} ${lecture.sub_subject} Proof${uploaded > 1 ? "s" : ""} Saved`);
+      }
+    } catch (err) {
+      notify((err as Error).message || "Compression error");
+    } finally {
+      setUploadingClassProofId(null);
     }
   };
 
@@ -1162,38 +1200,38 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       )}
 
       {/* ===================================================================== */}
-      {/* DIRECT 2-TAB DAY SWITCHER: Schedule & Proofs vs Daily Tasks Vault     */}
+      {/* DIRECT 3-TAB DAY SWITCHER: Schedule & Proofs | Tasks Vault | Diary    */}
       {/* ===================================================================== */}
       <nav
         aria-label="Day workspace tabs"
-        className="w-full max-w-[860px] mx-auto grid grid-cols-2 gap-2 p-1.5 rounded-2xl aurora-glass border border-indigo-300/15"
+        className="w-full max-w-[860px] mx-auto grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl aurora-glass border border-indigo-300/15"
       >
         <button
           type="button"
           onClick={() => setActiveDayTab("schedule")}
-          className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all ${
             activeDayTab === "schedule"
               ? "bg-gradient-to-r from-cyan-500/90 via-indigo-500/90 to-violet-500/90 text-white shadow-lg shadow-indigo-500/25"
               : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
           }`}
         >
-          <Layers className="w-3.5 h-3.5" />
-          <span>Schedule &amp; Proofs</span>
+          <Layers className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{isPhone ? "Schedule" : "Schedule & Proofs"}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveDayTab("tasks")}
-          className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all ${
             activeDayTab === "tasks"
-              ? "bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 text-white shadow-lg shadow-fuchsia-500/25"
+              ? "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500 text-white shadow-lg shadow-violet-500/25"
               : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
           }`}
         >
-          <ClipboardList className="w-3.5 h-3.5" />
-          <span>Daily Tasks Vault</span>
+          <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{isPhone ? "Tasks" : "Tasks Vault"}</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+            className={`px-1.5 py-0.5 rounded-full text-[9px] shrink-0 ${
               activeDayTab === "tasks"
                 ? "bg-black/25 text-white"
                 : "bg-violet-500/25 text-violet-200 border border-violet-400/30"
@@ -1201,6 +1239,22 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           >
             {selectedDayTasks.length}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveDayTab("diary")}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all ${
+            activeDayTab === "diary"
+              ? "bg-gradient-to-r from-fuchsia-500 via-pink-500 to-rose-500 text-white shadow-lg shadow-fuchsia-500/25"
+              : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
+          }`}
+        >
+          <BookHeart className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">{isPhone ? "Diary" : "Private Diary"}</span>
+          {diaryByDate[selectedDate]?.body_text && (
+            <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-200 shrink-0" />
+          )}
         </button>
       </nav>
 
@@ -1210,9 +1264,20 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             selectedDate={selectedDate}
             dateStatus={dateStatus}
             tasks={selectedDayTasks}
+            preSignedUrls={signedUrlsByKey}
             onCreateTask={createDailyTask}
             onToggleDone={toggleDailyTaskDone}
             onDeleteTask={deleteDailyTask}
+            onNotify={notify}
+          />
+        </section>
+      ) : activeDayTab === "diary" ? (
+        <section className="flex-1 w-full max-w-[860px] mx-auto py-1">
+          <PrivateDiaryPanel
+            selectedDate={selectedDate}
+            dateStatus={dateStatus}
+            entry={diaryByDate[selectedDate]}
+            onSaveDiary={saveDiary}
             onNotify={notify}
           />
         </section>
@@ -1325,16 +1390,33 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={isLocked}
-                        onClick={() => handleToggleClassDone(lec)}
-                        className={`w-full py-4 rounded-2xl font-mono text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-40 ${
-                          lec.isCompleted
-                            ? "bg-emerald-500/20 border border-emerald-400/55 text-emerald-200"
-                            : "bg-white text-zinc-950 shadow-xl"
-                        }`}
-                      >
+                      <div className="flex items-center gap-2">
+                        {!isLocked && (
+                          <label className="inline-flex items-center justify-center gap-1.5 px-4 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-mono text-xs font-bold cursor-pointer shrink-0 transition active:scale-95">
+                            <Camera className="w-4 h-4 text-cyan-300" />
+                            <span>{uploadingClassProofId === lec.id ? "..." : "Proof"}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              className="hidden"
+                              onChange={(e) => {
+                                handleClassProofUpload(lec, e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isLocked}
+                          onClick={() => handleToggleClassDone(lec)}
+                          className={`flex-1 py-4 rounded-2xl font-mono text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-40 ${
+                            lec.isCompleted
+                              ? "bg-emerald-500/20 border border-emerald-400/55 text-emerald-200"
+                              : "bg-white text-zinc-950 shadow-xl"
+                          }`}
+                        >
                         <Check className="w-4 h-4" />
                         <span>
                           {isLocked
@@ -1346,6 +1428,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             : "MARK DONE"}
                         </span>
                       </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -1441,6 +1524,23 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             />
                           </label>
 
+                          {!isLocked && (
+                            <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/40 text-violet-100 font-mono text-xs font-bold cursor-pointer transition active:scale-95 shrink-0">
+                              <Camera className="w-3.5 h-3.5 text-cyan-300" />
+                              <span>{uploadingClassProofId === lec.id ? "Uploading..." : "+ Proof"}</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                onChange={(e) => {
+                                  handleClassProofUpload(lec, e.target.files);
+                                  e.target.value = "";
+                                }}
+                              />
+                            </label>
+                          )}
+
                           <button
                             type="button"
                             disabled={isLocked}
@@ -1509,11 +1609,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 }}
                 className="relative z-10 block aspect-[4/3] w-full rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 cursor-pointer my-2"
               >
-                {previewUrl || remotePhotoUrl ? (
-                  <img
-                    src={previewUrl || remotePhotoUrl || ""}
+                {previewUrl || remotePhotoUrl || selectedGoal?.photo_b2_key ? (
+                  <AuroraImage
+                    src={previewUrl || remotePhotoUrl}
                     alt="Workout proof"
+                    priority
                     className="w-full h-full object-cover object-top"
+                    containerClassName="relative w-full h-full"
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center">
@@ -1651,11 +1753,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                   }}
                   className="col-span-6 relative overflow-hidden border-r border-white/[0.07] bg-zinc-950 cursor-pointer group block min-h-[430px]"
                 >
-                  {previewUrl || remotePhotoUrl ? (
-                    <img
-                      src={previewUrl || remotePhotoUrl || ""}
+                  {previewUrl || remotePhotoUrl || selectedGoal?.photo_b2_key ? (
+                    <AuroraImage
+                      src={previewUrl || remotePhotoUrl}
                       alt="Workout proof"
-                      className="w-full h-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
+                      priority
+                      className="w-full h-full object-cover object-top group-hover:scale-[1.03]"
+                      containerClassName="relative w-full h-full min-h-[430px]"
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-950/35 via-zinc-950 to-zinc-950 p-6">
@@ -1938,6 +2042,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           isPhone={isPhone}
           selectedGoal={selectedGoal}
           dayProofs={selectedDayProofs}
+          preSignedUrls={signedUrlsByKey}
           onUploadProof={uploadMediaProof}
           onDeleteProof={deleteMediaProof}
           onNotify={notify}
@@ -2118,6 +2223,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         onClose={() => setGalleryOpen(false)}
         goalsByDate={goalsByDate}
         mediaProofsByDate={mediaProofsByDate}
+        preSignedUrls={signedUrlsByKey}
         initialDate={selectedDate}
         todayIST={initialTodayIST}
       />

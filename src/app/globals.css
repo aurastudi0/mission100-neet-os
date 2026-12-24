@@ -38,6 +38,29 @@ body {
   transform: translate3d(0, -3px, 0);
 }
 
+/* Psychological Fast-Load Midnight Aurora Shimmer Skeleton */
+@keyframes auroraShimmerWave {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.aurora-shimmer {
+  background: linear-gradient(
+    115deg,
+    rgba(15, 21, 46, 0.96) 15%,
+    rgba(56, 189, 248, 0.16) 36%,
+    rgba(139, 92, 246, 0.22) 50%,
+    rgba(244, 63, 94, 0.12) 64%,
+    rgba(15, 21, 46, 0.96) 85%
+  );
+  background-size: 240% 100%;
+  animation: auroraShimmerWave 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

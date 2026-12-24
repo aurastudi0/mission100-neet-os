@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { AuroraImage } from "@/components/AuroraImage";
 import type {
   DailyGoalRecord,
   MediaProofRecord,
@@ -21,6 +22,7 @@ interface ProofGalleryModalProps {
   onClose: () => void;
   goalsByDate: Record<string, DailyGoalRecord>;
   mediaProofsByDate: Record<string, MediaProofRecord[]>;
+  preSignedUrls: Record<string, string>;
   initialDate?: string;
   todayIST: string;
 }
@@ -40,6 +42,7 @@ export const ProofGalleryModal: React.FC<ProofGalleryModalProps> = ({
   onClose,
   goalsByDate,
   mediaProofsByDate,
+  preSignedUrls,
   initialDate,
   todayIST,
 }) => {
@@ -93,7 +96,8 @@ export const ProofGalleryModal: React.FC<ProofGalleryModalProps> = ({
   const [index, setIndex] = useState(0);
   const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
   const [autoPlay, setAutoPlay] = useState(false);
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [fallbackSignedUrls, setFallbackSignedUrls] = useState<Record<string, string>>({});
+  const signedUrls = useMemo(() => ({ ...fallbackSignedUrls, ...preSignedUrls }), [fallbackSignedUrls, preSignedUrls]);
   const touchStartXRef = useRef<number | null>(null);
   const requestedKeysRef = useRef<Set<string>>(new Set());
 
@@ -124,7 +128,7 @@ export const ProofGalleryModal: React.FC<ProofGalleryModalProps> = ({
 
     targets.forEach((item) => {
       const key = item.b2_key;
-      if (!key || requestedKeysRef.current.has(key)) return;
+      if (!key || preSignedUrls[key] || requestedKeysRef.current.has(key)) return;
       requestedKeysRef.current.add(key);
       fetch(`/api/workout-photo/view?key=${encodeURIComponent(key)}`, {
         cache: "no-store",
@@ -133,7 +137,7 @@ export const ProofGalleryModal: React.FC<ProofGalleryModalProps> = ({
         .then((r) => (r.ok ? r.json() : null))
         .then((json: { url?: string } | null) => {
           if (!controller.signal.aborted && json?.url) {
-            setSignedUrls((prev) => ({ ...prev, [key]: json.url! }));
+            setFallbackSignedUrls((prev) => ({ ...prev, [key]: json.url! }));
           } else if (!json?.url) {
             requestedKeysRef.current.delete(key);
           }
@@ -144,7 +148,7 @@ export const ProofGalleryModal: React.FC<ProofGalleryModalProps> = ({
     });
 
     return () => controller.abort();
-  }, [open, index, photoItems]);
+  }, [open, index, photoItems, preSignedUrls]);
 
   useEffect(() => {
     if (!open || !autoPlay || photoItems.length <= 1) return;
@@ -270,20 +274,16 @@ export const ProofGalleryModal: React.FC<ProofGalleryModalProps> = ({
         ) : (
           <>
             <div className="relative flex-1 min-h-[320px] sm:min-h-[400px] bg-black flex items-center justify-center overflow-hidden">
-              {currentUrl ? (
-                <img
-                  key={`${current.uid}-${slideDir}`}
-                  src={currentUrl}
-                  alt={`${current.category} proof ${current.schedule_date}`}
-                  className={`w-full h-full max-h-[55dvh] object-contain ${
-                    slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"
-                  }`}
-                />
-              ) : (
-                <div className="font-mono text-xs text-indigo-300/60 animate-pulse">
-                  Loading HD proof from Backblaze B2...
-                </div>
-              )}
+              <AuroraImage
+                key={`${current.uid}-${slideDir}`}
+                src={currentUrl}
+                alt={`${current.category} proof ${current.schedule_date}`}
+                priority
+                className={`w-full h-full max-h-[55dvh] object-contain ${
+                  slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"
+                }`}
+                containerClassName="relative w-full h-full min-h-[320px] sm:min-h-[400px] flex items-center justify-center"
+              />
 
               <div className="absolute top-3 left-3 flex items-center gap-1.5">
                 <span className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 font-mono text-[11px] font-bold text-white">

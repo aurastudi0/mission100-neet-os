@@ -32,12 +32,14 @@ function extensionFromMime(contentType: string): string {
 }
 
 function sanitizeSegment(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")
-    .slice(0, 40) || "file";
+  return (
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 40) || "file"
+  );
 }
 
 export async function uploadMediaAssetDirect(params: {
@@ -58,6 +60,7 @@ export async function uploadMediaAssetDirect(params: {
     Key: objectKey,
     Body: params.body,
     ContentType: params.contentType,
+    CacheControl: "public, max-age=31536000, immutable",
   });
 
   await getB2Client().send(command);
@@ -103,5 +106,6 @@ export async function createWorkoutPhotoReadUrl(objectKey: string) {
     Bucket: process.env.B2_BUCKET_NAME!,
     Key: objectKey,
   });
-  return getSignedUrl(getB2Client(), command, { expiresIn: 900 });
+  // 1-hour expiry allows smooth browser image caching across date/tab switches
+  return getSignedUrl(getB2Client(), command, { expiresIn: 3600 });
 }

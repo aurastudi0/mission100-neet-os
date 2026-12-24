@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getDateLockReasonIST } from "@/lib/dateLock";
+import { createWorkoutPhotoReadUrl } from "@/lib/b2";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function GET(req: Request) {
     const userId = searchParams.get("userId") || "mission100-owner";
 
     const supabase = getAdminSupabase();
-    const [overridesRes, goalsRes, confessionsRes, mediaProofsRes, dailyTasksRes] = await Promise.all([
+    const [overridesRes, goalsRes, confessionsRes, mediaProofsRes, dailyTasksRes, diaryRes] = await Promise.all([
       supabase
         .from("user_class_overrides")
         .select("*")
@@ -50,6 +51,11 @@ export async function GET(req: Request) {
         .select("*")
         .eq("user_id", userId)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("daily_diary_entries")
+        .select("*")
+        .eq("user_id", userId)
+        .order("schedule_date", { ascending: false }),
     ]);
 
     if (overridesRes.error) {
@@ -59,18 +65,51 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: goalsRes.error.message }, { status: 400, headers: NO_STORE_HEADERS });
     }
 
-    // Graceful fallbacks if user hasn't run optional v6/v9 SQL migrations yet
+    const goals = goalsRes.data ?? [];
     const confessions = confessionsRes.error ? [] : (confessionsRes.data ?? []);
     const mediaProofs = mediaProofsRes.error ? [] : (mediaProofsRes.data ?? []);
     const dailyTasks = dailyTasksRes.error ? [] : (dailyTasksRes.data ?? []);
+    const diaryEntries = diaryRes.error ? [] : (diaryRes.data ?? []);
+
+    // SPEED ENGINE: Pre-sign all unique B2 keys locally on the server (pure HMAC-SHA256, 0 network hops)
+    // Eliminates extra /api/workout-photo/view waterfall round-trips on the client!
+    const uniqueKeys = new Set<string>();
+    for (const g of goals) {
+      if (typeof g.photo_b2_key === "string" && g.photo_b2_key) uniqueKeys.add(g.photo_b2_key);
+    }
+    for (const p of mediaProofs) {
+      if (typeof p.b2_key === "string" && p.b2_key) uniqueKeys.add(p.b2_key);
+    }
+    for (const t of dailyTasks) {
+      if (typeof t.b2_key === "string" && t.b2_key) uniqueKeys.add(t.b2_key);
+    }
+
+    const signedUrls: Record<string, string> = {};
+    if (uniqueKeys.size > 0 && process.env.B2_BUCKET_NAME && process.env.B2_KEY_ID) {
+      const entries = await Promise.all(
+        Array.from(uniqueKeys).map(async (key) => {
+          try {
+            const url = await createWorkoutPhotoReadUrl(key);
+            return [key, url] as const;
+          } catch {
+            return null;
+          }
+        })
+      );
+      for (const item of entries) {
+        if (item) signedUrls[item[0]] = item[1];
+      }
+    }
 
     return NextResponse.json(
       {
         overrides: overridesRes.data ?? [],
-        goals: goalsRes.data ?? [],
+        goals,
         confessions,
         mediaProofs,
         dailyTasks,
+        diaryEntries,
+        signedUrls,
         serverTime: new Date().toISOString(),
       },
       { headers: NO_STORE_HEADERS }

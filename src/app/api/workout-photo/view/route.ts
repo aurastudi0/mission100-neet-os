@@ -15,7 +15,10 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "Invalid object key" }, { status: 400 });
     }
     const url = await createWorkoutPhotoReadUrl(key);
-    return NextResponse.json({ url }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json(
+      { url },
+      { headers: { "Cache-Control": "private, max-age=1800" } }
+    );
   } catch (err) {
     console.error("B2 view URL error:", err);
     return NextResponse.json({ error: "Failed to sign B2 read URL" }, { status: 500 });

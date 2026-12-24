@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { uploadMediaAssetDirect } from "@/lib/b2";
+import { createWorkoutPhotoReadUrl, uploadMediaAssetDirect } from "@/lib/b2";
 import { getDateLockReasonIST } from "@/lib/dateLock";
 
 export const dynamic = "force-dynamic";
@@ -99,7 +99,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE_HEADERS });
     }
 
-    return NextResponse.json({ data }, { headers: NO_STORE_HEADERS });
+    const signedUrl = await createWorkoutPhotoReadUrl(objectKey).catch(() => null);
+    return NextResponse.json({ data, signedUrl }, { headers: NO_STORE_HEADERS });
   } catch (err) {
     console.error("Media proof POST error:", err);
     const message = err instanceof Error ? err.message : "Failed to upload proof photo";

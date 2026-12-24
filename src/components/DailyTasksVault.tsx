@@ -15,11 +15,13 @@ import {
 } from "lucide-react";
 import type { DailyTaskRecord, TaskItemType } from "@/hooks/useScheduleSync";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
+import { AuroraImage } from "@/components/AuroraImage";
 
 interface DailyTasksVaultProps {
   selectedDate: string;
   dateStatus: "past" | "today" | "future";
   tasks: DailyTaskRecord[];
+  preSignedUrls: Record<string, string>;
   onCreateTask: (input: {
     dateISO: string;
     itemType: TaskItemType;
@@ -39,6 +41,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
   selectedDate,
   dateStatus,
   tasks,
+  preSignedUrls,
   onCreateTask,
   onToggleDone,
   onDeleteTask,
@@ -53,7 +56,8 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [fallbackSignedUrls, setFallbackSignedUrls] = useState<Record<string, string>>({});
+  const signedUrls = useMemo(() => ({ ...fallbackSignedUrls, ...preSignedUrls }), [fallbackSignedUrls, preSignedUrls]);
   const [lightboxImg, setLightboxImg] = useState<{ url: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const requestedKeysRef = useRef<Set<string>>(new Set());
@@ -82,7 +86,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
   );
 
   useEffect(() => {
-    const missing = imageKeys.filter((k) => !requestedKeysRef.current.has(k));
+    const missing = imageKeys.filter((k) => !preSignedUrls[k] && !requestedKeysRef.current.has(k));
     if (missing.length === 0) return;
     const controller = new AbortController();
 
@@ -95,7 +99,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
         .then((r) => (r.ok ? r.json() : null))
         .then((json: { url?: string } | null) => {
           if (!controller.signal.aborted && json?.url) {
-            setSignedUrls((prev) => ({ ...prev, [key]: json.url! }));
+            setFallbackSignedUrls((prev) => ({ ...prev, [key]: json.url! }));
           } else if (!json?.url) {
             requestedKeysRef.current.delete(key);
           }
@@ -106,7 +110,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
     });
 
     return () => controller.abort();
-  }, [imageKeys]);
+  }, [imageKeys, preSignedUrls]);
 
   const handleOpenAsset = async (b2Key: string) => {
     try {
@@ -120,7 +124,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
       });
       const json = (await res.json()) as { url?: string; error?: string };
       if (!res.ok || !json.url) throw new Error(json.error || "Could not open file");
-      setSignedUrls((prev) => ({ ...prev, [b2Key]: json.url! }));
+      setFallbackSignedUrls((prev) => ({ ...prev, [b2Key]: json.url! }));
       window.open(json.url, "_blank", "noopener,noreferrer");
     } catch (err) {
       onNotify((err as Error).message || "Failed to open file");
@@ -432,13 +436,14 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                     </p>
                   )}
 
-                  {task.item_type === "image" && imgUrl && (
-                    <div className="rounded-xl overflow-hidden border border-white/10 bg-black/50 max-h-52 flex items-center justify-center">
-                      <img
+                  {task.item_type === "image" && task.b2_key && (
+                    <div className="rounded-xl overflow-hidden border border-white/10 bg-black/50 h-48">
+                      <AuroraImage
                         src={imgUrl}
                         alt={task.title}
-                        onClick={() => setLightboxImg({ url: imgUrl, title: task.title })}
-                        className="w-full max-h-52 object-cover cursor-pointer hover:opacity-90 transition"
+                        onClick={imgUrl ? () => setLightboxImg({ url: imgUrl, title: task.title }) : undefined}
+                        className="w-full h-full object-cover cursor-pointer hover:opacity-95"
+                        containerClassName="relative w-full h-full"
                       />
                     </div>
                   )}

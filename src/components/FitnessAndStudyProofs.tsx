@@ -23,6 +23,7 @@ import type {
   ProofCategory,
 } from "@/hooks/useScheduleSync";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
+import { AuroraImage } from "@/components/AuroraImage";
 
 interface FitnessAndStudyProofsProps {
   selectedDate: string;
@@ -30,6 +31,7 @@ interface FitnessAndStudyProofsProps {
   isPhone: boolean;
   selectedGoal?: DailyGoalRecord;
   dayProofs: MediaProofRecord[];
+  preSignedUrls: Record<string, string>;
   onUploadProof: (input: {
     dateISO: string;
     category: ProofCategory;
@@ -143,14 +145,30 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
   isPhone,
   selectedGoal,
   dayProofs,
+  preSignedUrls,
   onUploadProof,
   onDeleteProof,
   onNotify,
   onOpenGallery,
 }) => {
   const isLocked = dateStatus !== "today";
-  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+  const [fallbackSignedUrls, setFallbackSignedUrls] = useState<Record<string, string>>({});
+  const [localPreviewBySlot, setLocalPreviewBySlot] = useState<Record<string, string>>({});
+  const localPreviewsRef = useRef<Record<string, string>>({});
   const [uploadingSlot, setUploadingSlot] = useState<string | null>(null);
+
+  const signedUrls = useMemo(
+    () => ({ ...fallbackSignedUrls, ...preSignedUrls }),
+    [fallbackSignedUrls, preSignedUrls]
+  );
+
+  // Memory-safe cleanup for optimistic local preview URLs
+  useEffect(() => {
+    return () => {
+      Object.values(localPreviewsRef.current).forEach((u) => URL.revokeObjectURL(u));
+      localPreviewsRef.current = {};
+    };
+  }, []);
   const [studyUploadProgress, setStudyUploadProgress] = useState<string | null>(null);
   const [studyCaption, setStudyCaption] = useState("");
   const [lightbox, setLightbox] = useState<{ url: string; label: string; caption?: string | null } | null>(null);
@@ -220,20 +238,19 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
   }, [fitnessSlotMap, studyProofs]);
 
   useEffect(() => {
-    const missing = allKeys.filter((k) => !requestedKeysRef.current.has(k));
+    const missing = allKeys.filter((k) => !preSignedUrls[k] && !requestedKeysRef.current.has(k));
     if (missing.length === 0) return;
     const controller = new AbortController();
 
     missing.forEach((key) => {
       requestedKeysRef.current.add(key);
       fetch(`/api/workout-photo/view?key=${encodeURIComponent(key)}`, {
-        cache: "no-store",
         signal: controller.signal,
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((json: { url?: string } | null) => {
           if (!controller.signal.aborted && json?.url) {
-            setSignedUrls((prev) => ({ ...prev, [key]: json.url! }));
+            setFallbackSignedUrls((prev) => ({ ...prev, [key]: json.url! }));
           } else if (!json?.url) {
             requestedKeysRef.current.delete(key);
           }
@@ -244,10 +261,17 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
     });
 
     return () => controller.abort();
-  }, [allKeys]);
+  }, [allKeys, preSignedUrls]);
 
   const handleFitnessSlotFile = async (category: "Gym" | "Run" | "Walking", file: File | null) => {
     if (!file || isLocked) return;
+    // Instant 0ms optimistic local preview while compressing & uploading
+    const optimisticUrl = URL.createObjectURL(file);
+    if (localPreviewsRef.current[category]) {
+      URL.revokeObjectURL(localPreviewsRef.current[category]);
+    }
+    localPreviewsRef.current[category] = optimisticUrl;
+    setLocalPreviewBySlot((prev) => ({ ...prev, [category]: optimisticUrl }));
     setUploadingSlot(category);
     try {
       const compressed = await compressWorkoutImage(file, 1280, 0.78);
@@ -257,9 +281,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
         file: compressed.file,
       });
       if (res.ok) {
-        onNotify(
-          `✓ ${category} Photo Saved (${formatKB(compressed.compressedBytes)})`
-        );
+        onNotify(`✓ ${category} Photo Saved (${formatKB(compressed.compressedBytes)})`);
       } else {
         onNotify(res.error || `Failed to upload ${category} photo`);
       }
@@ -267,6 +289,19 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
       onNotify((err as Error).message || "Image compression failed");
     } finally {
       setUploadingSlot(null);
+      if (localPreviewsRef.current[category] === optimisticUrl) {
+        setTimeout(() => {
+          if (localPreviewsRef.current[category] === optimisticUrl) {
+            URL.revokeObjectURL(optimisticUrl);
+            delete localPreviewsRef.current[category];
+            setLocalPreviewBySlot((prev) => {
+              const next = { ...prev };
+              delete next[category];
+              return next;
+            });
+          }
+        }, 600);
+      }
     }
   };
 
@@ -343,7 +378,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
         <div className={`grid gap-3 ${isPhone ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-3"}`}>
           {FITNESS_SLOTS.map((slot) => {
             const proof = fitnessSlotMap[slot.category];
-            const url = proof?.key ? signedUrls[proof.key] : null;
+            const url = localPreviewBySlot[slot.category] || (proof?.key ? signedUrls[proof.key] : null);
             const isUploading = uploadingSlot === slot.category;
 
             return (
@@ -374,32 +409,32 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
                     isPhone ? "h-48" : "h-44 sm:h-52"
                   } bg-[#090d1e]/75 flex items-center justify-center overflow-hidden`}
                 >
-                  {url ? (
+                  {url || proof?.key ? (
                     <>
-                      <img
+                      <AuroraImage
                         src={url}
                         alt={`${slot.label} proof`}
+                        priority
                         className="w-full h-full object-cover object-top"
+                        containerClassName="relative w-full h-full"
                       />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLightbox({
-                            url,
-                            label: `${slot.label} · ${selectedDate}`,
-                            caption: proof?.caption,
-                          })
-                        }
-                        aria-label={`Zoom ${slot.label} photo`}
-                        className="absolute top-2.5 right-2.5 w-8 h-8 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-white hover:text-slate-950 transition"
-                      >
-                        <ZoomIn className="w-3.5 h-3.5" />
-                      </button>
+                      {url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightbox({
+                              url,
+                              label: `${slot.label} · ${selectedDate}`,
+                              caption: proof?.caption,
+                            })
+                          }
+                          aria-label={`Zoom ${slot.label} photo`}
+                          className="absolute top-2.5 right-2.5 z-10 w-8 h-8 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-white hover:text-slate-950 transition"
+                        >
+                          <ZoomIn className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </>
-                  ) : proof?.key ? (
-                    <div className="font-mono text-[10px] text-indigo-200/60 animate-pulse">
-                      Loading HD...
-                    </div>
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-1.5 p-3 text-center">
                       <Slot2DArtwork category={slot.category} />
@@ -545,25 +580,23 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
                   key={item.id}
                   className="aurora-card-2d group relative rounded-2xl overflow-hidden border border-violet-400/25 bg-[#0a0f24]"
                 >
-                  <div className="aspect-[4/3] w-full bg-[#070a18] flex items-center justify-center overflow-hidden">
-                    {url ? (
-                      <img
-                        src={url}
-                        alt={item.caption || `Study proof ${idx + 1}`}
-                        onClick={() =>
-                          setLightbox({
-                            url,
-                            label: `Study Proof #${idx + 1} · ${selectedDate}`,
-                            caption: item.caption,
-                          })
-                        }
-                        className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <span className="font-mono text-[10px] text-violet-300/50 animate-pulse">
-                        Loading...
-                      </span>
-                    )}
+                  <div className="aspect-[4/3] w-full bg-[#070a18] overflow-hidden">
+                    <AuroraImage
+                      src={url}
+                      alt={item.caption || `Study proof ${idx + 1}`}
+                      onClick={
+                        url
+                          ? () =>
+                              setLightbox({
+                                url,
+                                label: `Study Proof #${idx + 1} · ${selectedDate}`,
+                                caption: item.caption,
+                              })
+                          : undefined
+                      }
+                      className="w-full h-full object-cover cursor-pointer group-hover:scale-105"
+                      containerClassName="relative w-full h-full"
+                    />
                   </div>
                   <div className="px-2.5 py-2 flex items-center justify-between gap-1.5 bg-[#0d122b]/90">
                     <span className="text-[11px] text-violet-100/85 truncate">

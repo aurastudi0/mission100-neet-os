@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 export const OWNER_USER_ID = "mission100-owner";
-const CACHE_KEY = "mission100_next_state_v9";
+const CACHE_KEY = "mission100_next_state_v10";
 
 export interface ClassOverrideRecord {
   lecture_id: string;
@@ -48,6 +48,14 @@ export interface MediaProofRecord {
 }
 
 export type TaskItemType = "pdf" | "image" | "text";
+
+export interface DailyDiaryRecord {
+  schedule_date: string;
+  mood_tag: string;
+  title: string | null;
+  body_text: string;
+  updated_at?: string;
+}
 
 export interface DailyTaskRecord {
   id: string;
@@ -100,6 +108,13 @@ interface UploadProofInput {
   caption?: string;
 }
 
+interface SaveDiaryInput {
+  scheduleDate: string;
+  moodTag: string;
+  title: string;
+  bodyText: string;
+}
+
 interface CreateTaskInput {
   dateISO: string;
   itemType: TaskItemType;
@@ -124,6 +139,8 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
   const [confessionsByDate, setConfessionsByDate] = useState<Record<string, DailyConfessionRecord>>({});
   const [mediaProofsByDate, setMediaProofsByDate] = useState<Record<string, MediaProofRecord[]>>({});
   const [tasksByDate, setTasksByDate] = useState<Record<string, DailyTaskRecord[]>>({});
+  const [diaryByDate, setDiaryByDate] = useState<Record<string, DailyDiaryRecord>>({});
+  const [signedUrlsByKey, setSignedUrlsByKey] = useState<Record<string, string>>({});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("syncing");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -131,9 +148,11 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
   const overridesRef = useRef<Record<string, ClassOverrideRecord>>(overridesById);
   const goalsRef = useRef<Record<string, DailyGoalRecord>>(goalsByDate);
   const confessionsRef = useRef<Record<string, DailyConfessionRecord>>(confessionsByDate);
+  const diaryRef = useRef<Record<string, DailyDiaryRecord>>(diaryByDate);
   overridesRef.current = overridesById;
   goalsRef.current = goalsByDate;
   confessionsRef.current = confessionsByDate;
+  diaryRef.current = diaryByDate;
 
   const clientIdRef = useRef<string>(
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -145,7 +164,10 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(CACHE_KEY) || localStorage.getItem("mission100_next_state_v6");
+      const raw =
+        localStorage.getItem(CACHE_KEY) ||
+        localStorage.getItem("mission100_next_state_v9") ||
+        localStorage.getItem("mission100_next_state_v6");
       if (!raw) return;
       const parsed = JSON.parse(raw) as {
         overridesById?: Record<string, ClassOverrideRecord>;
@@ -153,12 +175,14 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
         confessionsByDate?: Record<string, DailyConfessionRecord>;
         mediaProofsByDate?: Record<string, MediaProofRecord[]>;
         tasksByDate?: Record<string, DailyTaskRecord[]>;
+        diaryByDate?: Record<string, DailyDiaryRecord>;
       };
       if (parsed.overridesById) setOverridesById(parsed.overridesById);
       if (parsed.goalsByDate) setGoalsByDate(parsed.goalsByDate);
       if (parsed.confessionsByDate) setConfessionsByDate(parsed.confessionsByDate);
       if (parsed.mediaProofsByDate) setMediaProofsByDate(parsed.mediaProofsByDate);
       if (parsed.tasksByDate) setTasksByDate(parsed.tasksByDate);
+      if (parsed.diaryByDate) setDiaryByDate(parsed.diaryByDate);
     } catch {
       // Ignore corrupt cache
     }
@@ -175,6 +199,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
             confessionsByDate,
             mediaProofsByDate,
             tasksByDate,
+            diaryByDate,
           })
         );
       } catch {
@@ -182,7 +207,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
       }
     }, 220);
     return () => clearTimeout(t);
-  }, [overridesById, goalsByDate, confessionsByDate, mediaProofsByDate, tasksByDate]);
+  }, [overridesById, goalsByDate, confessionsByDate, mediaProofsByDate, tasksByDate, diaryByDate]);
 
   const fetchFromServer = useCallback(async (silent = false) => {
     if (activeFetchRef.current) activeFetchRef.current.abort();
@@ -205,6 +230,8 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
         confessions?: DailyConfessionRecord[];
         mediaProofs?: MediaProofRecord[];
         dailyTasks?: DailyTaskRecord[];
+        diaryEntries?: DailyDiaryRecord[];
+        signedUrls?: Record<string, string>;
       };
       if (controller.signal.aborted) return;
 
@@ -226,8 +253,17 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
       setOverridesById(nextOverrides);
       setGoalsByDate(nextGoals);
       setConfessionsByDate(nextConfessions);
+      const nextDiary: Record<string, DailyDiaryRecord> = {};
+      for (const row of json.diaryEntries ?? []) {
+        nextDiary[row.schedule_date] = row;
+      }
+
       setMediaProofsByDate(groupByDate(json.mediaProofs ?? []));
       setTasksByDate(groupByDate(json.dailyTasks ?? []));
+      setDiaryByDate(nextDiary);
+      if (json.signedUrls) {
+        setSignedUrlsByKey((prev) => ({ ...prev, ...json.signedUrls }));
+      }
       setSyncStatus("synced");
       setSyncError(null);
       setLastSyncedAt(new Date().toISOString());
@@ -312,6 +348,23 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
         () => {
           if (!mounted) return;
           fetchFromServer(true);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "daily_diary_entries" },
+        (payload) => {
+          if (!mounted) return;
+          const row = payload.new as Partial<DailyDiaryRecord> | undefined;
+          if (!row?.schedule_date) {
+            fetchFromServer(true);
+            return;
+          }
+          setDiaryByDate((prev) => ({
+            ...prev,
+            [row.schedule_date!]: row as DailyDiaryRecord,
+          }));
+          setLastSyncedAt(new Date().toISOString());
         }
       )
       .subscribe();
@@ -510,10 +563,17 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
           method: "POST",
           body: formData,
         });
-        const json = (await res.json().catch(() => ({}))) as { data?: MediaProofRecord; error?: string };
+        const json = (await res.json().catch(() => ({}))) as {
+          data?: MediaProofRecord;
+          signedUrl?: string | null;
+          error?: string;
+        };
         if (!res.ok || !json.data) throw new Error(json.error || `HTTP ${res.status}`);
 
         const created = json.data;
+        if (json.signedUrl && created.b2_key) {
+          setSignedUrlsByKey((prev) => ({ ...prev, [created.b2_key]: json.signedUrl! }));
+        }
         setMediaProofsByDate((prev) => {
           const existing = prev[input.dateISO] ?? [];
           const filtered =
@@ -601,10 +661,17 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
           });
         }
 
-        const json = (await res.json().catch(() => ({}))) as { data?: DailyTaskRecord; error?: string };
+        const json = (await res.json().catch(() => ({}))) as {
+          data?: DailyTaskRecord;
+          signedUrl?: string | null;
+          error?: string;
+        };
         if (!res.ok || !json.data) throw new Error(json.error || `HTTP ${res.status}`);
 
         const created = json.data;
+        if (json.signedUrl && created.b2_key) {
+          setSignedUrlsByKey((prev) => ({ ...prev, [created.b2_key!]: json.signedUrl! }));
+        }
         setTasksByDate((prev) => ({
           ...prev,
           [input.dateISO]: [created, ...(prev[input.dateISO] ?? [])],
@@ -686,12 +753,60 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
     [userId, broadcastChange]
   );
 
+  const saveDiary = useCallback(
+    async (input: SaveDiaryInput): Promise<{ ok: boolean; error?: string }> => {
+      const rollbackPrev = diaryRef.current[input.scheduleDate];
+      const optimistic: DailyDiaryRecord = {
+        schedule_date: input.scheduleDate,
+        mood_tag: input.moodTag,
+        title: input.title || null,
+        body_text: input.bodyText,
+        updated_at: new Date().toISOString(),
+      };
+      setDiaryByDate((prev) => ({ ...prev, [input.scheduleDate]: optimistic }));
+      setSyncStatus("saving");
+
+      try {
+        const res = await fetch("/api/diary", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ userId, ...input }),
+        });
+        const json = (await res.json().catch(() => ({}))) as { data?: DailyDiaryRecord; error?: string };
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        if (json.data) {
+          setDiaryByDate((prev) => ({ ...prev, [input.scheduleDate]: json.data! }));
+        }
+        setSyncStatus("synced");
+        setSyncError(null);
+        setLastSyncedAt(new Date().toISOString());
+        broadcastChange();
+        return { ok: true };
+      } catch (err) {
+        setDiaryByDate((prev) => {
+          const next = { ...prev };
+          if (rollbackPrev) next[input.scheduleDate] = rollbackPrev;
+          else delete next[input.scheduleDate];
+          return next;
+        });
+        const message = (err as Error)?.message || "Failed to save diary";
+        setSyncStatus("error");
+        setSyncError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [userId, broadcastChange]
+  );
+
   return {
     overridesById,
     goalsByDate,
     confessionsByDate,
     mediaProofsByDate,
     tasksByDate,
+    diaryByDate,
+    signedUrlsByKey,
     syncStatus,
     syncError,
     lastSyncedAt,
@@ -703,6 +818,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
     createDailyTask,
     toggleDailyTaskDone,
     deleteDailyTask,
+    saveDiary,
     refreshNow: () => fetchFromServer(false),
   };
 }
