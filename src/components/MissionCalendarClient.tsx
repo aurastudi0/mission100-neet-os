@@ -2091,153 +2091,338 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {/* HIDDEN-BY-DEFAULT 88-DAY CALENDAR DRAWER */}
       {calendarOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md"
+          className={`ios-fade-in fixed inset-0 z-50 flex bg-black/75 backdrop-blur-md ${
+            isPhone ? "items-end justify-center p-0" : "items-center justify-center p-3 sm:p-5"
+          }`}
           onClick={(e) => e.target === e.currentTarget && setCalendarOpen(false)}
         >
-          <div className="ios-sheet-up w-full max-w-4xl max-h-[90vh] rounded-3xl border border-white/15 bg-[#121216]/95 backdrop-blur-2xl overflow-hidden flex flex-col shadow-2xl">
-            <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+          {isPhone ? (
+            /* PHONE-ONLY BREATHABLE MIDNIGHT AURORA BOTTOM SHEET CALENDAR */
+            <div className="ios-sheet-up w-full max-h-[88dvh] rounded-t-[32px] border-t border-x border-indigo-300/20 bg-[#0B0E1D]/96 backdrop-blur-2xl overflow-hidden flex flex-col shadow-[0_-20px_60px_rgba(0,0,0,0.85)]">
+              {/* Subtle iOS Grab Handle */}
+              <div className="flex justify-center pt-3 pb-1">
+                <span className="w-10 h-1 rounded-full bg-white/15" />
+              </div>
+
+              {/* Month Navigation Header */}
+              <div className="px-5 py-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (calMonth === 0) {
+                        setCalMonth(11);
+                        setCalYear((y) => y - 1);
+                      } else setCalMonth((m) => m - 1);
+                    }}
+                    aria-label="Previous month"
+                    className="w-9 h-9 rounded-2xl bg-white/[0.06] border border-white/[0.1] text-zinc-200 flex items-center justify-center active:scale-90 transition"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <h3 className="font-mono font-bold text-sm tracking-[0.1em] text-white min-w-[140px] text-center">
+                    {MONTH_NAMES[calMonth]} {calYear}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (calMonth === 11) {
+                        setCalMonth(0);
+                        setCalYear((y) => y + 1);
+                      } else setCalMonth((m) => m + 1);
+                    }}
+                    aria-label="Next month"
+                    className="w-9 h-9 rounded-2xl bg-white/[0.06] border border-white/[0.1] text-zinc-200 flex items-center justify-center active:scale-90 transition"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    if (calMonth === 0) {
-                      setCalMonth(11);
-                      setCalYear((y) => y - 1);
-                    } else setCalMonth((m) => m - 1);
-                  }}
-                  className="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center"
+                  onClick={() => setCalendarOpen(false)}
+                  aria-label="Close calendar"
+                  className="w-9 h-9 rounded-2xl bg-white/[0.06] border border-white/[0.1] text-zinc-300 flex items-center justify-center active:scale-90 transition"
                 >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <h3 className="font-mono font-bold text-sm sm:text-base min-w-[145px] text-center">
-                  {MONTH_NAMES[calMonth]} {calYear}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (calMonth === 11) {
-                      setCalMonth(0);
-                      setCalYear((y) => y + 1);
-                    } else setCalMonth((m) => m + 1);
-                  }}
-                  className="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center"
-                >
-                  <ChevronRight className="w-4 h-4" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setCalendarOpen(false)}
-                aria-label="Close calendar"
-                className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-[#D71921] text-white flex items-center justify-center"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="px-5 py-2.5 border-b border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {SUBJECT_LIST.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSubjectFilter(s)}
-                  className={`shrink-0 px-2.5 py-1 rounded-full font-mono text-[11px] ${
-                    subjectFilter === s
-                      ? "bg-[#D71921] text-white font-bold"
-                      : "bg-zinc-800/80 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {s === "ALL" ? "All" : s.replace(" Chemistry", "-Chem")}
-                </button>
-              ))}
-            </div>
-
-            <div className="p-4 overflow-y-auto">
-              <div className="grid grid-cols-7 gap-1.5 mb-2 text-center font-mono text-[10px] text-zinc-500 uppercase">
-                <div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div>
-                <div className="text-[#D71921]">S</div>
-              </div>
-
-              <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-                {Array.from({ length: startDow }).map((_, i) => (
-                  <div key={`blank-${i}`} className="rounded-xl opacity-15" />
+              {/* Calm Aurora Subject Filter Pills */}
+              <div className="px-5 pb-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {SUBJECT_LIST.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSubjectFilter(s)}
+                    className={`shrink-0 px-3 py-1.5 rounded-full font-mono text-[10px] font-semibold transition active:scale-95 ${
+                      subjectFilter === s
+                        ? "bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-500 text-white shadow-md shadow-indigo-500/25"
+                        : "bg-white/[0.05] border border-white/[0.08] text-indigo-200/65"
+                    }`}
+                  >
+                    {s === "ALL" ? "All" : s.replace(" Chemistry", "-Chem")}
+                  </button>
                 ))}
+              </div>
 
-                {Array.from({ length: daysInMonth }).map((_, idx) => {
-                  const day = idx + 1;
-                  const iso = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                  const dayCls = getDayClasses(iso).filter(
-                    (c) => subjectFilter === "ALL" || c.sub_subject === subjectFilter
-                  );
-                  const st = getDateStatus(iso);
-                  const goal = goalsByDate[iso];
-                  const autoCrossed = st === "past" && !goal?.activity_type;
-                  const cellTaskCount = (tasksByDate[iso] ?? []).length;
-                  const cellProofCount = (mediaProofsByDate[iso] ?? []).length;
+              {/* Clean Airy 7-Column Calendar Grid (Zero Red X Spam) */}
+              <div className="px-4 pb-3 overflow-y-auto no-scrollbar">
+                <div className="grid grid-cols-7 gap-1.5 mb-2.5 text-center font-mono text-[10px] font-semibold text-indigo-200/45 uppercase">
+                  <div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div>
+                  <div className="text-rose-400/80">S</div>
+                </div>
 
-                  return (
-                    <button
-                      key={iso}
-                      type="button"
-                      onClick={() => {
-                        goToDate(iso);
-                        setCalendarOpen(false);
-                      }}
-                      className={`text-left rounded-2xl p-2 border transition flex flex-col justify-between min-h-[62px] sm:min-h-[80px] ${
-                        selectedDate === iso
-                          ? "border-[#D71921] ring-2 ring-[#D71921]/30 bg-zinc-900"
-                          : st === "today"
-                          ? "border-emerald-400/50 bg-emerald-500/10"
-                          : "border-white/10 bg-zinc-900/50 hover:border-white/30"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full">
+                <div className="grid grid-cols-7 gap-1.5">
+                  {Array.from({ length: startDow }).map((_, i) => (
+                    <div key={`blank-${i}`} className="h-[52px]" />
+                  ))}
+
+                  {Array.from({ length: daysInMonth }).map((_, idx) => {
+                    const day = idx + 1;
+                    const iso = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                    const dayCls = getDayClasses(iso).filter(
+                      (c) => subjectFilter === "ALL" || c.sub_subject === subjectFilter
+                    );
+                    const st = getDateStatus(iso);
+                    const goal = goalsByDate[iso];
+                    const isDone = Boolean(goal?.activity_type);
+                    const isMissed = st === "past" && !isDone;
+                    const isToday = st === "today";
+                    const isSelected = selectedDate === iso;
+                    const hasProofOrTask =
+                      (tasksByDate[iso]?.length ?? 0) > 0 || (mediaProofsByDate[iso]?.length ?? 0) > 0;
+
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => {
+                          goToDate(iso);
+                          setCalendarOpen(false);
+                        }}
+                        className={`relative h-[52px] rounded-2xl border flex flex-col items-center justify-center gap-1 transition-all active:scale-90 ${
+                          isSelected
+                            ? "border-violet-400 bg-violet-500/25 ring-2 ring-violet-400/35 text-white shadow-lg shadow-violet-500/20"
+                            : isToday
+                            ? "border-emerald-400/70 bg-gradient-to-br from-emerald-500/25 to-cyan-500/15 text-emerald-100 shadow-[0_0_16px_rgba(52,211,153,0.22)]"
+                            : isDone
+                            ? "border-emerald-400/25 bg-emerald-500/[0.08] text-emerald-200"
+                            : isMissed
+                            ? "border-white/[0.05] bg-white/[0.02] text-zinc-500"
+                            : "border-white/[0.07] bg-white/[0.035] text-zinc-200"
+                        }`}
+                      >
+                        {/* Tiny corner violet dot when day has saved Proofs or Tasks */}
+                        {hasProofOrTask && (
+                          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-violet-400 shadow-[0_0_6px_#a78bfa]" />
+                        )}
+
                         <span
-                          className={`font-mono text-xs font-bold ${
-                            st === "today" ? "text-emerald-300" : "text-zinc-200"
+                          className={`font-mono text-[13px] leading-none ${
+                            isToday || isSelected ? "font-bold" : "font-semibold"
                           }`}
                         >
                           {day}
                         </span>
-                        {goal?.activity_type ? (
-                          <span className="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300">
-                            ✓
-                          </span>
-                        ) : autoCrossed ? (
-                          <span className="w-4 h-4 rounded bg-[#D71921] text-white flex items-center justify-center font-mono text-[10px] font-bold">
-                            ✕
-                          </span>
-                        ) : st === "future" ? (
-                          <Lock className="w-2.5 h-2.5 text-zinc-500" />
-                        ) : null}
-                      </div>
 
-                      <div className="w-full mt-1 flex items-center justify-between gap-1">
-                        {dayCls.length > 0 ? (
-                          <div className="flex gap-0.5 flex-wrap">
-                            {dayCls.slice(0, 4).map((c) => (
-                              <span
-                                key={c.id}
-                                className={`w-2 h-2 rounded-full ${getSubjectTheme(c.sub_subject).dot}`}
-                              />
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="font-mono text-[8px] text-zinc-600">—</span>
-                        )}
-                        {(cellTaskCount > 0 || cellProofCount > 0) && (
-                          <span className="font-mono text-[8px] px-1 rounded bg-violet-500/25 text-violet-200">
-                            {cellTaskCount > 0 ? `${cellTaskCount}T` : `${cellProofCount}P`}
-                          </span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                        {/* Clean Minimal Status / Subject Dots Row */}
+                        <div className="flex items-center justify-center gap-0.5 h-2">
+                          {isDone ? (
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]" />
+                          ) : isMissed ? (
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500/45" />
+                          ) : null}
+
+                          {dayCls.slice(0, 3).map((c) => (
+                            <span
+                              key={c.id}
+                              className={`w-1.5 h-1.5 rounded-full ${getSubjectTheme(c.sub_subject).dot}`}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Clean Footer Legend + Jump Today */}
+              <div className="px-5 py-3.5 border-t border-white/[0.08] bg-white/[0.02] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-3 font-mono text-[10px] text-indigo-200/55">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Done
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500/55" />
+                    Missed
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-violet-400" />
+                    Saved
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    goToDate(initialTodayIST);
+                    setCalendarOpen(false);
+                  }}
+                  className="px-3.5 py-1.5 rounded-xl bg-white text-zinc-950 font-mono text-[11px] font-bold active:scale-95 transition"
+                >
+                  Today
+                </button>
               </div>
             </div>
-          </div>
+          ) : (
+            /* DESKTOP & TABLET CALENDAR MODAL (UNCHANGED) */
+            <div className="ios-sheet-up w-full max-w-4xl max-h-[90vh] rounded-3xl border border-white/15 bg-[#121216]/95 backdrop-blur-2xl overflow-hidden flex flex-col shadow-2xl">
+              <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (calMonth === 0) {
+                        setCalMonth(11);
+                        setCalYear((y) => y - 1);
+                      } else setCalMonth((m) => m - 1);
+                    }}
+                    className="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <h3 className="font-mono font-bold text-sm sm:text-base min-w-[145px] text-center">
+                    {MONTH_NAMES[calMonth]} {calYear}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (calMonth === 11) {
+                        setCalMonth(0);
+                        setCalYear((y) => y + 1);
+                      } else setCalMonth((m) => m + 1);
+                    }}
+                    className="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 flex items-center justify-center"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen(false)}
+                  aria-label="Close calendar"
+                  className="w-8 h-8 rounded-full bg-zinc-800 hover:bg-[#D71921] text-white flex items-center justify-center"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="px-5 py-2.5 border-b border-white/10 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {SUBJECT_LIST.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setSubjectFilter(s)}
+                    className={`shrink-0 px-2.5 py-1 rounded-full font-mono text-[11px] ${
+                      subjectFilter === s
+                        ? "bg-[#D71921] text-white font-bold"
+                        : "bg-zinc-800/80 text-zinc-400 hover:text-white"
+                    }`}
+                  >
+                    {s === "ALL" ? "All" : s.replace(" Chemistry", "-Chem")}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-4 overflow-y-auto">
+                <div className="grid grid-cols-7 gap-1.5 mb-2 text-center font-mono text-[10px] text-zinc-500 uppercase">
+                  <div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div>
+                  <div className="text-[#D71921]">S</div>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+                  {Array.from({ length: startDow }).map((_, i) => (
+                    <div key={`blank-${i}`} className="rounded-xl opacity-15" />
+                  ))}
+
+                  {Array.from({ length: daysInMonth }).map((_, idx) => {
+                    const day = idx + 1;
+                    const iso = `${calYear}-${String(calMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                    const dayCls = getDayClasses(iso).filter(
+                      (c) => subjectFilter === "ALL" || c.sub_subject === subjectFilter
+                    );
+                    const st = getDateStatus(iso);
+                    const goal = goalsByDate[iso];
+                    const autoCrossed = st === "past" && !goal?.activity_type;
+                    const cellTaskCount = (tasksByDate[iso] ?? []).length;
+                    const cellProofCount = (mediaProofsByDate[iso] ?? []).length;
+
+                    return (
+                      <button
+                        key={iso}
+                        type="button"
+                        onClick={() => {
+                          goToDate(iso);
+                          setCalendarOpen(false);
+                        }}
+                        className={`text-left rounded-2xl p-2 border transition flex flex-col justify-between min-h-[62px] sm:min-h-[80px] ${
+                          selectedDate === iso
+                            ? "border-[#D71921] ring-2 ring-[#D71921]/30 bg-zinc-900"
+                            : st === "today"
+                            ? "border-emerald-400/50 bg-emerald-500/10"
+                            : "border-white/10 bg-zinc-900/50 hover:border-white/30"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between w-full">
+                          <span
+                            className={`font-mono text-xs font-bold ${
+                              st === "today" ? "text-emerald-300" : "text-zinc-200"
+                            }`}
+                          >
+                            {day}
+                          </span>
+                          {goal?.activity_type ? (
+                            <span className="px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-300">
+                              ✓
+                            </span>
+                          ) : autoCrossed ? (
+                            <span className="w-4 h-4 rounded bg-[#D71921] text-white flex items-center justify-center font-mono text-[10px] font-bold">
+                              ✕
+                            </span>
+                          ) : st === "future" ? (
+                            <Lock className="w-2.5 h-2.5 text-zinc-500" />
+                          ) : null}
+                        </div>
+
+                        <div className="w-full mt-1 flex items-center justify-between gap-1">
+                          {dayCls.length > 0 ? (
+                            <div className="flex gap-0.5 flex-wrap">
+                              {dayCls.slice(0, 4).map((c) => (
+                                <span
+                                  key={c.id}
+                                  className={`w-2 h-2 rounded-full ${getSubjectTheme(c.sub_subject).dot}`}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="font-mono text-[8px] text-zinc-600">—</span>
+                          )}
+                          {(cellTaskCount > 0 || cellProofCount > 0) && (
+                            <span className="font-mono text-[8px] px-1 rounded bg-violet-500/25 text-violet-200">
+                              {cellTaskCount > 0 ? `${cellTaskCount}T` : `${cellProofCount}P`}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
