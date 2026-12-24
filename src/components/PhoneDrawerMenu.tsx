@@ -107,7 +107,7 @@ export function PhoneDrawerMenu({
 
   return (
     <div
-      className="ios-fade-in fixed inset-0 z-50 flex bg-black/70 backdrop-blur-sm"
+      className="ios-fade-in fixed inset-0 z-50 flex bg-black/45 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="Mission 100 Navigation Menu"
@@ -115,7 +115,7 @@ export function PhoneDrawerMenu({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="ios-drawer-left relative w-[84vw] max-w-[320px] h-full bg-[#0B0E1D]/95 backdrop-blur-2xl border-r border-white/[0.11] shadow-[20px_0_60px_rgba(0,0,0,0.8)] flex flex-col justify-between overflow-y-auto no-scrollbar">
+      <aside className="ios-drawer-left aurora-phone-glass relative w-[84vw] max-w-[320px] h-full border-r border-white/20 flex flex-col justify-between overflow-y-auto no-scrollbar">
         {/* Top Section: Brand + Quick Date Switcher + Navigation */}
         <div className="p-5 space-y-6">
           {/* Drawer Header */}

@@ -821,7 +821,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               type="button"
               onClick={() => setPhoneMenuOpen(true)}
               aria-label="Open menu"
-              className="relative w-10 h-10 rounded-2xl aurora-glass border border-white/[0.12] text-white flex items-center justify-center active:scale-90 transition shrink-0"
+              className="relative w-10 h-10 rounded-2xl aurora-phone-glass border border-white/[0.18] text-white flex items-center justify-center active:scale-90 transition shrink-0"
             >
               <Menu className="w-5 h-5" />
               {(syncStatus === "error" || syncStatus === "offline") && (
@@ -2091,14 +2091,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {/* HIDDEN-BY-DEFAULT 88-DAY CALENDAR DRAWER */}
       {calendarOpen && (
         <div
-          className={`ios-fade-in fixed inset-0 z-50 flex bg-black/75 backdrop-blur-md ${
-            isPhone ? "items-end justify-center p-0" : "items-center justify-center p-3 sm:p-5"
+          className={`ios-fade-in fixed inset-0 z-50 flex ${
+            isPhone
+              ? "items-end justify-center p-0 bg-black/45 backdrop-blur-md"
+              : "items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md"
           }`}
           onClick={(e) => e.target === e.currentTarget && setCalendarOpen(false)}
         >
           {isPhone ? (
-            /* PHONE-ONLY BREATHABLE MIDNIGHT AURORA BOTTOM SHEET CALENDAR */
-            <div className="ios-sheet-up w-full max-h-[88dvh] rounded-t-[32px] border-t border-x border-indigo-300/20 bg-[#0B0E1D]/96 backdrop-blur-2xl overflow-hidden flex flex-col shadow-[0_-20px_60px_rgba(0,0,0,0.85)]">
+            /* PHONE-ONLY BREATHABLE LIQUID FROSTED GLASS BOTTOM SHEET CALENDAR */
+            <div className="ios-sheet-up aurora-phone-glass w-full max-h-[88dvh] rounded-t-[32px] border-t border-x border-white/20 overflow-hidden flex flex-col">
               {/* Subtle iOS Grab Handle */}
               <div className="flex justify-center pt-3 pb-1">
                 <span className="w-10 h-1 rounded-full bg-white/15" />
@@ -2209,8 +2211,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             : isDone
                             ? "border-emerald-400/25 bg-emerald-500/[0.08] text-emerald-200"
                             : isMissed
-                            ? "border-white/[0.05] bg-white/[0.02] text-zinc-500"
-                            : "border-white/[0.07] bg-white/[0.035] text-zinc-200"
+                            ? "border-white/[0.08] bg-white/[0.04] text-zinc-400"
+                            : "border-white/[0.12] bg-white/[0.07] text-zinc-100"
                         }`}
                       >
                         {/* Tiny corner violet dot when day has saved Proofs or Tasks */}
@@ -2487,7 +2489,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {isPhone && (
         <nav
           aria-label="Phone bottom navigation"
-          className="fixed bottom-3 left-4 right-4 z-40 aurora-glass rounded-[26px] border border-white/[0.15] px-2 py-1.5 grid grid-cols-3 gap-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.78)]"
+          className="fixed bottom-3 left-4 right-4 z-40 aurora-phone-glass rounded-[26px] border border-white/[0.2] px-2 py-1.5 grid grid-cols-3 gap-1.5"
         >
           <button
             type="button"
