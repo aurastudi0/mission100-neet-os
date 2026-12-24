@@ -1,4 +1,4 @@
-const CACHE_NAME = "mission100-shell-v10";
+const CACHE_NAME = "mission100-shell-v11";
 const SHELL_ASSETS = [
   "/manifest.webmanifest",
   "/apple-touch-icon.png",
@@ -30,16 +30,17 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(req.url);
 
-  // NEVER cache API routes, Supabase realtime/REST, or Backblaze B2 presigned URLs
+  // NEVER cache API routes, auth login page, Supabase realtime/REST, or Backblaze B2 presigned URLs
   if (
     url.origin !== self.location.origin ||
     url.pathname.startsWith("/api/") ||
-    url.pathname.startsWith("/_next/data/")
+    url.pathname.startsWith("/_next/data/") ||
+    url.pathname === "/login"
   ) {
     return;
   }
 
-  // Network-first for HTML navigations so IST Today & live state are always fresh
+  // Network-first for HTML navigations so auth redirects, IST Today & live state are always fresh
   if (req.mode === "navigate") {
     event.respondWith(
       fetch(req).catch(() => caches.match(req))

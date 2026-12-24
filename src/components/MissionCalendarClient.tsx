@@ -16,7 +16,9 @@ import {
   Footprints,
   Images,
   Lock,
+  LogOut,
   Maximize2,
+  Menu,
   Mic,
   ShieldAlert,
   Minimize2,
@@ -43,6 +45,7 @@ import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
 import { AuroraImage } from "@/components/AuroraImage";
+import { PhoneDrawerMenu } from "@/components/PhoneDrawerMenu";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
 
@@ -152,6 +155,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [confessionOpen, setConfessionOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [activeDayTab, setActiveDayTab] = useState<"schedule" | "tasks" | "diary">("schedule");
   const [uploadingClassProofId, setUploadingClassProofId] = useState<string | null>(null);
   const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
@@ -465,6 +470,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     !hoverPaused &&
     !editingPaused &&
     !calendarOpen &&
+    !phoneMenuOpen &&
     !showAddForm &&
     !expandedSlideId &&
     daySlides.length > 1;
@@ -507,6 +513,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Redirect even if network hiccups
+    } finally {
+      window.location.assign("/login");
+    }
   }, []);
 
   const toggleFullscreen = async () => {
@@ -787,7 +804,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       ref={stageContainerRef}
       className={`min-h-[100dvh] w-full flex flex-col justify-between text-zinc-100 transition-all ${
         isPhone
-          ? "px-3 py-2.5 gap-2.5"
+          ? "px-4 pt-3 pb-24 gap-4"
           : viewportMode === "tablet"
           ? "px-5 py-3 gap-2.5 max-w-5xl mx-auto"
           : "px-8 py-3.5 gap-3 max-w-[1360px] mx-auto"
@@ -797,85 +814,58 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {/* TOP BAR: Calm Monochrome Frosted Glass (Apple / Dieter Rams restraint) */}
       {/* ===================================================================== */}
       {isPhone ? (
-        <header className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-violet-500/30">
-              M1
-            </div>
-            {/* Streak Pill */}
-            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 font-mono text-[11px] font-bold">
-              <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span>{streakCount}</span>
-            </div>
-            {/* Quiet Sync Icon */}
+        <header className="flex items-center justify-between gap-3 py-0.5">
+          {/* Left: 3-Dash Hamburger Menu + Calm Date Focus */}
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => {
-                if (syncError) setShowSyncDetails((v) => !v);
-                refreshNow();
-              }}
-              aria-label="Sync status"
-              className="relative w-7 h-7 rounded-full bg-white/[0.05] border border-white/[0.1] text-indigo-200/70 flex items-center justify-center"
+              onClick={() => setPhoneMenuOpen(true)}
+              aria-label="Open menu"
+              className="relative w-10 h-10 rounded-2xl aurora-glass border border-white/[0.12] text-white flex items-center justify-center active:scale-90 transition shrink-0"
             >
-              <RefreshCw className={`w-3 h-3 ${syncStatus === "syncing" || syncStatus === "saving" ? "animate-spin text-cyan-300" : ""}`} />
-              {syncStatus !== "synced" && (
-                <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${syncDotCls}`} />
+              <Menu className="w-5 h-5" />
+              {(syncStatus === "error" || syncStatus === "offline") && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
               )}
             </button>
-          </div>
 
-          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => goToDate(initialTodayIST)}
-              className={`px-2.5 py-1.5 rounded-xl font-mono text-[11px] font-semibold border transition ${
-                dateStatus === "today"
-                  ? "bg-white/[0.09] text-white border-white/20"
-                  : "bg-white/[0.04] text-zinc-400 border-white/[0.09]"
-              }`}
+              className="text-left min-w-0 active:opacity-75 transition"
             >
-              {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    dateStatus === "today"
+                      ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+                      : dateStatus === "past"
+                      ? "bg-zinc-500"
+                      : "bg-sky-400"
+                  }`}
+                />
+                <span className="font-mono text-xs font-bold tracking-[0.12em] uppercase text-white truncate">
+                  {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
+                </span>
+              </div>
+              <p className="font-mono text-[10px] text-indigo-200/55 truncate mt-0.5">
+                {formatReadableDate(selectedDate)}
+              </p>
             </button>
+          </div>
 
-            <button
-              type="button"
-              onClick={() => setGalleryOpen(true)}
-              aria-label="Proof Photo Gallery"
-              className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] text-zinc-200 flex items-center justify-center active:scale-90 transition"
-            >
-              <Images className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setConfessionOpen(true)}
-              aria-label="Daily Voice Confession"
-              className="relative w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] text-zinc-200 flex items-center justify-center active:scale-90 transition"
-            >
-              <Mic className="w-4 h-4" />
-              {confessionsByDate[selectedDate] && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[#E51D26]" />
-              )}
-            </button>
-
-            <InstallAppButton isStandaloneApp={isStandaloneApp} />
-
-            {!isLocked && (
-              <button
-                type="button"
-                onClick={() => setShowAddForm((v) => !v)}
-                aria-label="Add study block"
-                className="w-8 h-8 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-zinc-200"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            )}
+          {/* Right: Streak + Calendar (Zero clutter) */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-amber-500/12 border border-amber-400/25 text-amber-300 font-mono text-[11px] font-bold">
+              <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+              <span>{streakCount}d</span>
+            </div>
 
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}
               aria-label="Open calendar"
-              className="w-8 h-8 rounded-xl bg-white text-zinc-950 flex items-center justify-center shadow-sm"
+              className="w-10 h-10 rounded-2xl bg-white text-zinc-950 flex items-center justify-center shadow-md active:scale-90 transition"
             >
               <Calendar className="w-4 h-4" />
             </button>
@@ -992,6 +982,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-300 transition"
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </button>
+
+            <button
+              type="button"
+              disabled={loggingOut}
+              onClick={handleLogout}
+              title="Lock & Sign Out"
+              aria-label="Lock and Sign Out"
+              className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 border border-white/[0.09] hover:border-rose-400/35 text-zinc-400 hover:text-rose-200 transition disabled:opacity-40"
+            >
+              <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>
         </header>
@@ -1200,8 +1201,9 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       )}
 
       {/* ===================================================================== */}
-      {/* DIRECT 3-TAB DAY SWITCHER: Schedule & Proofs | Tasks Vault | Diary    */}
+      {/* DIRECT 3-TAB DAY SWITCHER (Desktop & Tablet; Phone uses Bottom Dock)  */}
       {/* ===================================================================== */}
+      {!isPhone && (
       <nav
         aria-label="Day workspace tabs"
         className="w-full max-w-[860px] mx-auto grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl aurora-glass border border-indigo-300/15"
@@ -1257,9 +1259,10 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           )}
         </button>
       </nav>
+      )}
 
       {activeDayTab === "tasks" ? (
-        <section className="flex-1 w-full max-w-[860px] mx-auto py-1">
+        <section className={`flex-1 w-full max-w-[860px] mx-auto py-1 ${isPhone ? "ios-tab-pop" : ""}`}>
           <DailyTasksVault
             selectedDate={selectedDate}
             dateStatus={dateStatus}
@@ -1272,7 +1275,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           />
         </section>
       ) : activeDayTab === "diary" ? (
-        <section className="flex-1 w-full max-w-[860px] mx-auto py-1">
+        <section className={`flex-1 w-full max-w-[860px] mx-auto py-1 ${isPhone ? "ios-tab-pop" : ""}`}>
           <PrivateDiaryPanel
             selectedDate={selectedDate}
             dateStatus={dateStatus}
@@ -1951,88 +1954,121 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </div>
       </main>
 
-      {/* BOTTOM TACTILE CARD DOCK */}
-      <footer className="aurora-glass w-full max-w-[860px] mx-auto rounded-2xl border border-indigo-300/15 px-3.5 py-2 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setAutoSlideEnabled((v) => !v);
-            setSlideTickKey((k) => k + 1);
-          }}
-          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-mono text-[10px] font-semibold transition ${
-            autoSlideEnabled
-              ? "bg-white/[0.12] text-white border-white/25"
-              : "bg-white/[0.04] text-zinc-400 border-white/[0.08] hover:text-zinc-200"
-          }`}
-        >
-          {autoSlideEnabled ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-          <span>{autoSlideEnabled ? "AUTO" : "PLAY"}</span>
-        </button>
+      {/* BOTTOM TACTILE CARD DOCK (Airy swipe dots on Phone; Full dock on Desktop/Tablet) */}
+      {isPhone ? (
+        daySlides.length > 1 && (
+          <div className="w-full flex items-center justify-center gap-3 py-1">
+            <button
+              type="button"
+              onClick={() => stepSlide(-1)}
+              aria-label="Previous card"
+              className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/[0.09] text-zinc-300 flex items-center justify-center active:scale-90 transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08]">
+              {daySlides.map((s, i) => {
+                const active = i === activeSlideIdx;
+                const theme =
+                  s.kind === "class"
+                    ? getSubjectTheme(s.lecture.sub_subject)
+                    : getSubjectTheme("Workout");
+                const done =
+                  s.kind === "class"
+                    ? s.lecture.isCompleted
+                    : Boolean(selectedGoal?.activity_type);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => selectSlide(i)}
+                    aria-label={theme.shortLabel}
+                    className={`h-2 rounded-full transition-all duration-300 ${active ? "w-7" : "w-2 opacity-50"}`}
+                    style={{ backgroundColor: done ? "#34d399" : theme.accent }}
+                  />
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => stepSlide(1)}
+              aria-label="Next card"
+              className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/[0.09] text-zinc-300 flex items-center justify-center active:scale-90 transition"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )
+      ) : (
+        <footer className="aurora-glass w-full max-w-[860px] mx-auto rounded-2xl border border-indigo-300/15 px-3.5 py-2 flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setAutoSlideEnabled((v) => !v);
+              setSlideTickKey((k) => k + 1);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-mono text-[10px] font-semibold transition ${
+              autoSlideEnabled
+                ? "bg-white/[0.12] text-white border-white/25"
+                : "bg-white/[0.04] text-zinc-400 border-white/[0.08] hover:text-zinc-200"
+            }`}
+          >
+            {autoSlideEnabled ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+            <span>{autoSlideEnabled ? "AUTO" : "PLAY"}</span>
+          </button>
 
-        {/* Color-Coded Visual Card Switcher Orbs/Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {daySlides.map((s, i) => {
-            const active = i === activeSlideIdx;
-            const theme =
-              s.kind === "class"
-                ? getSubjectTheme(s.lecture.sub_subject)
-                : getSubjectTheme("Workout");
-            const done =
-              s.kind === "class"
-                ? s.lecture.isCompleted
-                : Boolean(selectedGoal?.activity_type);
+          {/* Color-Coded Visual Card Switcher Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {daySlides.map((s, i) => {
+              const active = i === activeSlideIdx;
+              const theme =
+                s.kind === "class"
+                  ? getSubjectTheme(s.lecture.sub_subject)
+                  : getSubjectTheme("Workout");
+              const done =
+                s.kind === "class"
+                  ? s.lecture.isCompleted
+                  : Boolean(selectedGoal?.activity_type);
 
-            if (isPhone) {
               return (
                 <button
                   key={s.id}
                   type="button"
                   onClick={() => selectSlide(i)}
-                  aria-label={theme.shortLabel}
-                  className={`h-2.5 rounded-full transition-all ${active ? "w-7" : "w-2.5 opacity-55"}`}
-                  style={{ backgroundColor: done ? "#34d399" : theme.accent }}
-                />
+                  className={`px-3 py-1 rounded-full font-mono text-[10px] font-semibold transition-all ${
+                    active
+                      ? "bg-white text-zinc-950"
+                      : done
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-white/[0.05] text-zinc-400 hover:text-white"
+                  }`}
+                >
+                  {theme.shortLabel}
+                </button>
               );
-            }
+            })}
+          </div>
 
-            return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => selectSlide(i)}
-                className={`px-3 py-1 rounded-full font-mono text-[10px] font-semibold transition-all ${
-                  active
-                    ? "bg-white text-zinc-950"
-                    : done
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-white/[0.05] text-zinc-400 hover:text-white"
-                }`}
-              >
-                {theme.shortLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => stepSlide(-1)}
-            aria-label="Previous card"
-            className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 transition"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => stepSlide(1)}
-            aria-label="Next card"
-            className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 transition"
-          >
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </footer>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => stepSlide(-1)}
+              aria-label="Previous card"
+              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 transition"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => stepSlide(1)}
+              aria-label="Next card"
+              className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-zinc-300 transition"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </footer>
+      )}
 
       {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}
       <section className="w-full max-w-[860px] mx-auto pt-2 pb-4">
@@ -2228,9 +2264,108 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         todayIST={initialTodayIST}
       />
 
-            {/* TOAST */}
+      {/* PHONE-ONLY LEFT SLIDE-IN NAVIGATION DRAWER */}
+      {isPhone && (
+        <PhoneDrawerMenu
+          open={phoneMenuOpen}
+          onClose={() => setPhoneMenuOpen(false)}
+          streakCount={streakCount}
+          selectedDate={selectedDate}
+          dateStatus={dateStatus}
+          isLocked={isLocked}
+          activeDayTab={activeDayTab}
+          tasksCount={selectedDayTasks.length}
+          hasDiaryEntry={Boolean(diaryByDate[selectedDate]?.body_text)}
+          hasConfession={Boolean(confessionsByDate[selectedDate])}
+          syncStatus={syncStatus}
+          isStandaloneApp={isStandaloneApp}
+          loggingOut={loggingOut}
+          onSelectTab={setActiveDayTab}
+          onShiftDate={(delta) => goToDate(shiftDateISO(selectedDate, delta))}
+          onGoToday={() => goToDate(initialTodayIST)}
+          onOpenCalendar={() => setCalendarOpen(true)}
+          onOpenGallery={() => setGalleryOpen(true)}
+          onOpenConfession={() => setConfessionOpen(true)}
+          onAddStudyBlock={() => {
+            setActiveDayTab("schedule");
+            setShowAddForm(true);
+          }}
+          onSyncNow={() => {
+            if (syncError) setShowSyncDetails((v) => !v);
+            refreshNow();
+          }}
+          onLogout={handleLogout}
+        />
+      )}
+
+      {/* PHONE-ONLY FLOATING THUMB-ZONE BOTTOM NAVIGATION DOCK */}
+      {isPhone && (
+        <nav
+          aria-label="Phone bottom navigation"
+          className="fixed bottom-3 left-4 right-4 z-40 aurora-glass rounded-[26px] border border-white/[0.15] px-2 py-1.5 grid grid-cols-3 gap-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.78)]"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveDayTab("schedule")}
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl font-mono text-[10px] font-bold transition-all active:scale-95 ${
+              activeDayTab === "schedule"
+                ? "bg-gradient-to-r from-cyan-500/90 via-indigo-500/90 to-violet-500/90 text-white shadow-md shadow-indigo-500/30"
+                : "text-indigo-200/65 hover:text-white"
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            <span>Schedule</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveDayTab("tasks")}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl font-mono text-[10px] font-bold transition-all active:scale-95 ${
+              activeDayTab === "tasks"
+                ? "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500 text-white shadow-md shadow-violet-500/30"
+                : "text-indigo-200/65 hover:text-white"
+            }`}
+          >
+            <ClipboardList className="w-4 h-4" />
+            <span>Tasks</span>
+            {selectedDayTasks.length > 0 && (
+              <span
+                className={`absolute top-1.5 right-4 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                  activeDayTab === "tasks"
+                    ? "bg-black/30 text-white"
+                    : "bg-violet-500/35 text-violet-100"
+                }`}
+              >
+                {selectedDayTasks.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveDayTab("diary")}
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl font-mono text-[10px] font-bold transition-all active:scale-95 ${
+              activeDayTab === "diary"
+                ? "bg-gradient-to-r from-fuchsia-500 via-pink-500 to-rose-500 text-white shadow-md shadow-fuchsia-500/30"
+                : "text-indigo-200/65 hover:text-white"
+            }`}
+          >
+            <BookHeart className="w-4 h-4" />
+            <span>Diary</span>
+            {diaryByDate[selectedDate]?.body_text && (
+              <span className="absolute top-2 right-6 w-1.5 h-1.5 rounded-full bg-fuchsia-300" />
+            )}
+          </button>
+        </nav>
+      )}
+
+      {/* TOAST */}
       {toast && (
-        <div className="fixed bottom-16 right-4 z-50 px-4 py-2 rounded-2xl bg-white text-zinc-950 font-mono text-xs font-bold shadow-2xl">
+        <div
+          className={`fixed z-50 px-4 py-2 rounded-2xl bg-white text-zinc-950 font-mono text-xs font-bold shadow-2xl ${
+            isPhone ? "bottom-24 left-4 right-4 text-center" : "bottom-16 right-4"
+          }`}
+        >
           {toast}
         </div>
       )}
