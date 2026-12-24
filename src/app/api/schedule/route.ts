@@ -2,38 +2,67 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { isDateClosedIST } from "@/lib/dateLock";
 
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
 function getAdminSupabase() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false } }
   );
 }
 
 export async function GET(req: Request) {
-  const { searchParams } = new URL(req.url);
-  const userId = searchParams.get("userId");
-  if (!userId) return NextResponse.json({ error: "Missing userId" }, { status: 400 });
+  try {
+    const { searchParams } = new URL(req.url);
+    const userId = searchParams.get("userId") || "mission100-owner";
 
-  const supabase = getAdminSupabase();
-  const [overridesRes, goalsRes] = await Promise.all([
-    supabase.from("user_class_overrides").select("*").eq("user_id", userId),
-    supabase.from("daily_physical_goals").select("*").eq("user_id", userId),
-  ]);
+    const supabase = getAdminSupabase();
+    const [overridesRes, goalsRes] = await Promise.all([
+      supabase
+        .from("user_class_overrides")
+        .select("*")
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: true }),
+      supabase
+        .from("daily_physical_goals")
+        .select("*")
+        .eq("user_id", userId)
+        .order("updated_at", { ascending: true }),
+    ]);
 
-  if (overridesRes.error) return NextResponse.json({ error: overridesRes.error.message }, { status: 400 });
-  if (goalsRes.error) return NextResponse.json({ error: goalsRes.error.message }, { status: 400 });
+    if (overridesRes.error) {
+      return NextResponse.json({ error: overridesRes.error.message }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+    if (goalsRes.error) {
+      return NextResponse.json({ error: goalsRes.error.message }, { status: 400, headers: NO_STORE_HEADERS });
+    }
 
-  return NextResponse.json({
-    overrides: overridesRes.data ?? [],
-    goals: goalsRes.data ?? [],
-  });
+    return NextResponse.json(
+      {
+        overrides: overridesRes.data ?? [],
+        goals: goalsRes.data ?? [],
+        serverTime: new Date().toISOString(),
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch (err) {
+    console.error("Schedule GET error:", err);
+    return NextResponse.json({ error: "Server error loading schedule" }, { status: 500, headers: NO_STORE_HEADERS });
+  }
 }
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const {
-      userId,
+      userId = "mission100-owner",
       lectureId,
       scheduleDate,
       customStart24,
@@ -43,13 +72,13 @@ export async function POST(req: Request) {
       customChapter,
     } = body ?? {};
 
-    if (!userId || !lectureId || !scheduleDate) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (!lectureId || !scheduleDate) {
+      return NextResponse.json({ error: "Missing required fields" }, { status: 400, headers: NO_STORE_HEADERS });
     }
     if (isDateClosedIST(scheduleDate)) {
       return NextResponse.json(
         { error: "DATE_CLOSED_IMMUTABLE: Cannot modify classes for a closed date." },
-        { status: 403 }
+        { status: 403, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -73,10 +102,12 @@ export async function POST(req: Request) {
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ data });
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+    return NextResponse.json({ data }, { headers: NO_STORE_HEADERS });
   } catch (err) {
     console.error("Schedule override error:", err);
-    return NextResponse.json({ error: "Server error updating schedule" }, { status: 500 });
+    return NextResponse.json({ error: "Server error updating schedule" }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }

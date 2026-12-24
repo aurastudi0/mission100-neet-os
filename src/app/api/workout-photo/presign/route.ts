@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createWorkoutPhotoUploadUrl } from "@/lib/b2";
 import { isDateClosedIST } from "@/lib/dateLock";
 
+export const dynamic = "force-dynamic";
+
 const ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -32,7 +34,7 @@ export async function POST(req: Request) {
       contentType,
     });
 
-    return NextResponse.json({ uploadUrl, objectKey });
+    return NextResponse.json({ uploadUrl, objectKey }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("B2 presign error:", err);
     return NextResponse.json({ error: "Failed to generate Backblaze B2 upload URL" }, { status: 500 });

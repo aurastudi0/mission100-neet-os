@@ -1,5 +1,5 @@
 -- =============================================================================
--- Mission 100 NEET 2027 — Supabase PostgreSQL Schema
+-- Mission 100 NEET 2027 — Supabase PostgreSQL Schema (v2 Cross-Device Sync)
 -- Enforces strict Date-Close Immutability at the database engine level (IST)
 -- =============================================================================
 
@@ -24,10 +24,10 @@ create table if not exists public.lectures (
 
 create index if not exists idx_lectures_date on public.lectures(schedule_date);
 
--- 2. User Per-Lecture Overrides (Edited Start Time & Completion)
+-- 2. User Per-Lecture Overrides (Edited Start Time, Completion & Custom Blocks)
 create table if not exists public.user_class_overrides (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id text not null default 'mission100-owner',
   lecture_id text not null,
   schedule_date date not null,
   custom_start_24 text,
@@ -44,7 +44,7 @@ create index if not exists idx_overrides_user_date on public.user_class_override
 -- 3. Daily Physical Goal & Backblaze B2 Workout Photo Metadata
 create table if not exists public.daily_physical_goals (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id text not null default 'mission100-owner',
   schedule_date date not null,
   activity_type text check (activity_type in ('Run', 'Gym', 'Walking')),
   duration_minutes int check (duration_minutes is null or (duration_minutes >= 1 and duration_minutes <= 360)),
@@ -92,20 +92,19 @@ create trigger trg_lock_physical_goals
 before insert or update or delete on public.daily_physical_goals
 for each row execute function public.enforce_date_close_lock();
 
--- 5. Row Level Security (RLS)
+-- 5. Row Level Security & Realtime Replication
 alter table public.lectures enable row level security;
 alter table public.user_class_overrides enable row level security;
 alter table public.daily_physical_goals enable row level security;
 
-create policy "Lectures readable by all authenticated users"
-  on public.lectures for select to authenticated using (true);
+create policy "Lectures readable"
+  on public.lectures for select to anon, authenticated using (true);
 
-create policy "Users manage own class overrides"
-  on public.user_class_overrides for all to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+create policy "Public realtime read class overrides"
+  on public.user_class_overrides for select to anon, authenticated using (true);
 
-create policy "Users manage own physical goals"
-  on public.daily_physical_goals for all to authenticated
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+create policy "Public realtime read physical goals"
+  on public.daily_physical_goals for select to anon, authenticated using (true);
+
+alter table public.user_class_overrides replica identity full;
+alter table public.daily_physical_goals replica identity full;
