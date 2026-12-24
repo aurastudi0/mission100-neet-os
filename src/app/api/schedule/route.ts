@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     const userId = searchParams.get("userId") || "mission100-owner";
 
     const supabase = getAdminSupabase();
-    const [overridesRes, goalsRes, confessionsRes] = await Promise.all([
+    const [overridesRes, goalsRes, confessionsRes, mediaProofsRes, dailyTasksRes] = await Promise.all([
       supabase
         .from("user_class_overrides")
         .select("*")
@@ -40,6 +40,16 @@ export async function GET(req: Request) {
         .select("*")
         .eq("user_id", userId)
         .order("schedule_date", { ascending: false }),
+      supabase
+        .from("daily_media_proofs")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("daily_tasks")
+        .select("*")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
     ]);
 
     if (overridesRes.error) {
@@ -49,14 +59,18 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: goalsRes.error.message }, { status: 400, headers: NO_STORE_HEADERS });
     }
 
-    // Graceful fallback if user hasn't run v6_confessions_migration.sql yet
+    // Graceful fallbacks if user hasn't run optional v6/v9 SQL migrations yet
     const confessions = confessionsRes.error ? [] : (confessionsRes.data ?? []);
+    const mediaProofs = mediaProofsRes.error ? [] : (mediaProofsRes.data ?? []);
+    const dailyTasks = dailyTasksRes.error ? [] : (dailyTasksRes.data ?? []);
 
     return NextResponse.json(
       {
         overrides: overridesRes.data ?? [],
         goals: goalsRes.data ?? [],
         confessions,
+        mediaProofs,
+        dailyTasks,
         serverTime: new Date().toISOString(),
       },
       { headers: NO_STORE_HEADERS }

@@ -22,19 +22,36 @@ export function getB2Client(): S3Client {
   return globalForB2.__b2Client;
 }
 
-export async function uploadWorkoutPhotoDirect(params: {
+export type MediaFolder = "workouts" | "study" | "tasks";
+
+function extensionFromMime(contentType: string): string {
+  if (contentType === "application/pdf") return "pdf";
+  if (contentType === "image/png") return "png";
+  if (contentType === "image/webp") return "webp";
+  return "jpg";
+}
+
+function sanitizeSegment(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40) || "file";
+}
+
+export async function uploadMediaAssetDirect(params: {
   userId: string;
   dateISO: string;
+  folder: MediaFolder;
+  tag?: string;
   contentType: string;
   body: Buffer;
 }) {
-  const ext =
-    params.contentType === "image/png"
-      ? "png"
-      : params.contentType === "image/webp"
-      ? "webp"
-      : "jpg";
-  const objectKey = `workouts/${params.userId}/${params.dateISO}/proof-${Date.now()}.${ext}`;
+  const ext = extensionFromMime(params.contentType);
+  const safeTag = params.tag ? sanitizeSegment(params.tag) : "asset";
+  const rand = Math.random().toString(36).slice(2, 7);
+  const objectKey = `${params.folder}/${params.userId}/${params.dateISO}/${safeTag}-${Date.now()}-${rand}.${ext}`;
 
   const command = new PutObjectCommand({
     Bucket: process.env.B2_BUCKET_NAME!,
@@ -47,12 +64,28 @@ export async function uploadWorkoutPhotoDirect(params: {
   return { objectKey };
 }
 
+export async function uploadWorkoutPhotoDirect(params: {
+  userId: string;
+  dateISO: string;
+  contentType: string;
+  body: Buffer;
+}) {
+  return uploadMediaAssetDirect({
+    userId: params.userId,
+    dateISO: params.dateISO,
+    folder: "workouts",
+    tag: "proof",
+    contentType: params.contentType,
+    body: params.body,
+  });
+}
+
 export async function createWorkoutPhotoUploadUrl(params: {
   userId: string;
   dateISO: string;
   contentType: string;
 }) {
-  const ext = params.contentType === "image/png" ? "png" : params.contentType === "image/webp" ? "webp" : "jpg";
+  const ext = extensionFromMime(params.contentType);
   const objectKey = `workouts/${params.userId}/${params.dateISO}/proof.${ext}`;
 
   const command = new PutObjectCommand({

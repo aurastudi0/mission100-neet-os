@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Calendar,
   Camera,
+  ClipboardList,
+  Layers,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -36,6 +38,8 @@ import { getSubjectTheme, SubjectArtwork } from "@/components/SubjectArtwork";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
+import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
+import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
 
@@ -121,12 +125,19 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const {
     overridesById,
     goalsByDate,
+    confessionsByDate,
+    mediaProofsByDate,
+    tasksByDate,
     syncStatus,
     syncError,
-    confessionsByDate,
     saveClassOverride,
     saveDailyGoal,
     saveConfession,
+    uploadMediaProof,
+    deleteMediaProof,
+    createDailyTask,
+    toggleDailyTaskDone,
+    deleteDailyTask,
     refreshNow,
   } = useScheduleSync(OWNER_USER_ID);
 
@@ -135,6 +146,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [confessionOpen, setConfessionOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [activeDayTab, setActiveDayTab] = useState<"schedule" | "tasks">("schedule");
   const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
   const [calYear, setCalYear] = useState(() => Number(initialTodayIST.slice(0, 4)));
   const [calMonth, setCalMonth] = useState(() => Number(initialTodayIST.slice(5, 7)) - 1);
@@ -264,6 +276,14 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     [getDayClasses, selectedDate]
   );
   const selectedGoal = goalsByDate[selectedDate];
+  const selectedDayProofs = useMemo(
+    () => mediaProofsByDate[selectedDate] ?? [],
+    [mediaProofsByDate, selectedDate]
+  );
+  const selectedDayTasks = useMemo(
+    () => tasksByDate[selectedDate] ?? [],
+    [tasksByDate, selectedDate]
+  );
 
   // Nearest upcoming batch date (when Today is a prep/rest day)
   const nextScheduledDate = useMemo(() => {
@@ -654,17 +674,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
   const syncDotCls =
     syncStatus === "synced"
-      ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+      ? "bg-indigo-300/60"
       : syncStatus === "saving" || syncStatus === "syncing"
-      ? "bg-amber-400 animate-pulse"
-      : "bg-[#D71921] shadow-[0_0_8px_#D71921]";
+      ? "bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]"
+      : "bg-rose-500 shadow-[0_0_8px_#f43f5e]";
 
   const syncBadge =
     syncStatus === "synced"
-      ? { dot: syncDotCls, label: "SYNCED", cls: "text-zinc-300 border-white/[0.09] bg-white/[0.04] hover:bg-white/[0.08]" }
+      ? { dot: syncDotCls, label: "", cls: "text-indigo-200/70 border-white/[0.09] bg-white/[0.04] hover:bg-white/[0.1] hover:text-white" }
       : syncStatus === "saving" || syncStatus === "syncing"
-      ? { dot: syncDotCls, label: syncStatus === "saving" ? "SAVING" : "SYNCING", cls: "text-amber-200 border-amber-400/25 bg-amber-500/10" }
-      : { dot: syncDotCls, label: syncStatus === "offline" ? "OFFLINE" : "SYNC ERR", cls: "text-rose-200 border-rose-500/35 bg-rose-500/15" };
+      ? { dot: syncDotCls, label: syncStatus === "saving" ? "SAVING" : "SYNCING", cls: "text-cyan-200 border-cyan-400/35 bg-cyan-500/15" }
+      : { dot: syncDotCls, label: syncStatus === "offline" ? "OFFLINE" : "RETRY", cls: "text-rose-200 border-rose-500/40 bg-rose-500/20" };
 
   // Calendar math
   const firstDay = new Date(calYear, calMonth, 1);
@@ -741,15 +761,15 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {isPhone ? (
         <header className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#E51D26] to-[#A81017] flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-[#D71921]/25">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-violet-500/30">
               M1
             </div>
             {/* Streak Pill */}
-            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-amber-300 font-mono text-[11px] font-bold">
+            <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 font-mono text-[11px] font-bold">
               <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
               <span>{streakCount}</span>
             </div>
-            {/* Live Sync Orb */}
+            {/* Quiet Sync Icon */}
             <button
               type="button"
               onClick={() => {
@@ -757,9 +777,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 refreshNow();
               }}
               aria-label="Sync status"
-              className="w-7 h-7 rounded-full bg-white/[0.05] border border-white/[0.1] flex items-center justify-center"
+              className="relative w-7 h-7 rounded-full bg-white/[0.05] border border-white/[0.1] text-indigo-200/70 flex items-center justify-center"
             >
-              <span className={`w-2 h-2 rounded-full ${syncDotCls}`} />
+              <RefreshCw className={`w-3 h-3 ${syncStatus === "syncing" || syncStatus === "saving" ? "animate-spin text-cyan-300" : ""}`} />
+              {syncStatus !== "synced" && (
+                <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${syncDotCls}`} />
+              )}
             </button>
           </div>
 
@@ -821,37 +844,45 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           </div>
         </header>
       ) : (
-        <header className="rounded-2xl border border-white/[0.07] bg-[#101014]/80 backdrop-blur-2xl px-4 py-2 flex flex-wrap items-center justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+        <header className="aurora-glass rounded-2xl border border-indigo-300/15 px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#E51D26] to-[#A81017] flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-[#D71921]/25">
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-violet-500/30">
               M1
             </div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-mono font-bold text-xs tracking-[0.14em] uppercase text-white">
                 MISSION 100
               </h1>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/[0.05] border border-white/[0.09] text-amber-300 font-mono text-[10px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 font-mono text-[10px] font-semibold">
                 <Flame className="w-3 h-3 fill-amber-400 text-amber-400" />
                 <span>{streakCount}d</span>
               </span>
-              <span className="hidden lg:inline font-mono text-[10px] text-zinc-500">
+              <span className="hidden lg:inline font-mono text-[10px] text-indigo-200/45">
                 STRICT IST LOCK
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
+            {/* Quiet Sync UX: Icon-only when idle synced; expands only on active sync/error */}
             <button
               type="button"
+              title={syncStatus === "synced" ? "Cloud synced · Click to refresh" : syncBadge.label}
+              aria-label={syncStatus === "synced" ? "Cloud synced, click to refresh" : syncBadge.label}
               onClick={() => {
                 if (syncError) setShowSyncDetails((v) => !v);
                 refreshNow();
               }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border font-mono text-[11px] font-medium transition ${syncBadge.cls}`}
+              className={`relative inline-flex items-center gap-1.5 ${
+                syncBadge.label ? "px-2.5 py-1.5" : "p-2"
+              } rounded-xl border font-mono text-[11px] font-medium transition ${syncBadge.cls}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${syncBadge.dot}`} />
-              <span>{syncBadge.label}</span>
-              <RefreshCw className={`w-3 h-3 opacity-60 ${syncStatus === "syncing" ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === "syncing" || syncStatus === "saving" ? "animate-spin" : ""}`} />
+              {syncBadge.label ? (
+                <span>{syncBadge.label}</span>
+              ) : (
+                <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${syncBadge.dot}`} />
+              )}
             </button>
 
             <div className="inline-flex items-center rounded-xl bg-white/[0.04] border border-white/[0.09] p-0.5">
@@ -1131,6 +1162,63 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       )}
 
       {/* ===================================================================== */}
+      {/* DIRECT 2-TAB DAY SWITCHER: Schedule & Proofs vs Daily Tasks Vault     */}
+      {/* ===================================================================== */}
+      <nav
+        aria-label="Day workspace tabs"
+        className="w-full max-w-[860px] mx-auto grid grid-cols-2 gap-2 p-1.5 rounded-2xl aurora-glass border border-indigo-300/15"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveDayTab("schedule")}
+          className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all ${
+            activeDayTab === "schedule"
+              ? "bg-gradient-to-r from-cyan-500/90 via-indigo-500/90 to-violet-500/90 text-white shadow-lg shadow-indigo-500/25"
+              : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>Schedule &amp; Proofs</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveDayTab("tasks")}
+          className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl font-mono text-xs font-bold transition-all ${
+            activeDayTab === "tasks"
+              ? "bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 text-white shadow-lg shadow-fuchsia-500/25"
+              : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
+          }`}
+        >
+          <ClipboardList className="w-3.5 h-3.5" />
+          <span>Daily Tasks Vault</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-full text-[10px] ${
+              activeDayTab === "tasks"
+                ? "bg-black/25 text-white"
+                : "bg-violet-500/25 text-violet-200 border border-violet-400/30"
+            }`}
+          >
+            {selectedDayTasks.length}
+          </span>
+        </button>
+      </nav>
+
+      {activeDayTab === "tasks" ? (
+        <section className="flex-1 w-full max-w-[860px] mx-auto py-1">
+          <DailyTasksVault
+            selectedDate={selectedDate}
+            dateStatus={dateStatus}
+            tasks={selectedDayTasks}
+            onCreateTask={createDailyTask}
+            onToggleDone={toggleDailyTaskDone}
+            onDeleteTask={deleteDailyTask}
+            onNotify={notify}
+          />
+        </section>
+      ) : (
+        <>
+      {/* ===================================================================== */}
       {/* CENTER STAGE: Specialized Full-Bleed Color Visual Card (Phone)        */}
       {/* vs Luxury 2-Column Apple Editorial Split Card (Desktop / Tablet)      */}
       {/* ===================================================================== */}
@@ -1267,7 +1355,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               return (
                 <article
                   key={`${currentSlide.id}-${slideTickKey}`}
-                  className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[32px] border border-white/[0.11] bg-[#111115]/95 backdrop-blur-2xl shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.08)] w-full ${
+                  className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} aurora-glass relative overflow-hidden rounded-[32px] border border-indigo-300/20 w-full ${
                     viewportMode === "tablet" ? "max-w-[720px]" : "max-w-[860px]"
                   }`}
                 >
@@ -1465,11 +1553,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: "Run", icon: Flame },
-                      { id: "Gym", icon: Dumbbell },
-                      { id: "Walking", icon: Footprints },
+                      { id: "Run", icon: Flame, activeCls: "border-cyan-400/65 bg-cyan-500/20 text-cyan-100 shadow-[0_0_20px_rgba(34,211,238,0.18)]" },
+                      { id: "Gym", icon: Dumbbell, activeCls: "border-orange-400/65 bg-orange-500/20 text-orange-100 shadow-[0_0_20px_rgba(251,146,60,0.18)]" },
+                      { id: "Walking", icon: Footprints, activeCls: "border-emerald-400/65 bg-emerald-500/20 text-emerald-100 shadow-[0_0_20px_rgba(52,211,153,0.18)]" },
                     ] as const
-                  ).map(({ id, icon: Icon }) => (
+                  ).map(({ id, icon: Icon, activeCls }) => (
                     <button
                       key={id}
                       type="button"
@@ -1477,8 +1565,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       onClick={() => setDraftGoalType(id)}
                       className={`py-3 rounded-2xl border flex flex-col items-center justify-center gap-1 font-mono text-xs font-semibold transition disabled:opacity-40 ${
                         draftGoalType === id
-                          ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 shadow-[0_0_20px_rgba(16,185,129,0.12)]"
-                          : "border-white/[0.08] bg-white/[0.04] text-zinc-400"
+                          ? activeCls
+                          : "border-white/[0.09] bg-white/[0.04] text-indigo-200/65"
                       }`}
                     >
                       <Icon className="w-4 h-4" />
@@ -1539,7 +1627,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             /* DESKTOP & TABLET LUXURY 2-COLUMN APPLE EDITORIAL SPLIT WORKOUT CARD */
             <article
               key={`workout-desktop-${selectedDate}-${slideTickKey}`}
-              className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[32px] border border-white/[0.11] bg-[#111115]/95 backdrop-blur-2xl shadow-[0_28px_90px_rgba(0,0,0,0.72),inset_0_1px_0_rgba(255,255,255,0.08)] w-full ${
+              className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} aurora-glass relative overflow-hidden rounded-[32px] border border-indigo-300/20 w-full ${
                 viewportMode === "tablet" ? "max-w-[720px]" : "max-w-[860px]"
               }`}
             >
@@ -1650,11 +1738,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     <div className="grid grid-cols-3 gap-2.5">
                       {(
                         [
-                          { id: "Run", icon: Flame },
-                          { id: "Gym", icon: Dumbbell },
-                          { id: "Walking", icon: Footprints },
+                          { id: "Run", icon: Flame, activeCls: "border-cyan-400/65 bg-cyan-500/20 text-cyan-100 shadow-[0_0_24px_rgba(34,211,238,0.18)]", iconCls: "text-cyan-300" },
+                          { id: "Gym", icon: Dumbbell, activeCls: "border-orange-400/65 bg-orange-500/20 text-orange-100 shadow-[0_0_24px_rgba(251,146,60,0.18)]", iconCls: "text-orange-300" },
+                          { id: "Walking", icon: Footprints, activeCls: "border-emerald-400/65 bg-emerald-500/20 text-emerald-100 shadow-[0_0_24px_rgba(52,211,153,0.18)]", iconCls: "text-emerald-300" },
                         ] as const
-                      ).map(({ id, icon: Icon }) => {
+                      ).map(({ id, icon: Icon, activeCls, iconCls }) => {
                         const selected = draftGoalType === id;
                         return (
                           <button
@@ -1664,11 +1752,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             onClick={() => setDraftGoalType(id)}
                             className={`py-3.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 font-mono text-xs font-semibold transition-all disabled:opacity-40 ${
                               selected
-                                ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-200 shadow-[0_0_24px_rgba(16,185,129,0.12)]"
-                                : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200"
+                                ? activeCls
+                                : "border-white/[0.09] bg-white/[0.04] text-indigo-200/65 hover:bg-white/[0.08] hover:text-white"
                             }`}
                           >
-                            <Icon className={`w-4 h-4 ${selected ? "text-emerald-300" : "text-zinc-500"}`} />
+                            <Icon className={`w-4 h-4 ${selected ? iconCls : "text-indigo-300/45"}`} />
                             <span>{id}</span>
                           </button>
                         );
@@ -1760,7 +1848,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       </main>
 
       {/* BOTTOM TACTILE CARD DOCK */}
-      <footer className="w-full max-w-[860px] mx-auto rounded-2xl border border-white/[0.07] bg-[#101014]/80 backdrop-blur-2xl px-3.5 py-2 flex items-center justify-between gap-2">
+      <footer className="aurora-glass w-full max-w-[860px] mx-auto rounded-2xl border border-indigo-300/15 px-3.5 py-2 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => {
@@ -1841,6 +1929,23 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           </button>
         </div>
       </footer>
+
+      {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}
+      <section className="w-full max-w-[860px] mx-auto pt-2 pb-4">
+        <FitnessAndStudyProofs
+          selectedDate={selectedDate}
+          dateStatus={dateStatus}
+          isPhone={isPhone}
+          selectedGoal={selectedGoal}
+          dayProofs={selectedDayProofs}
+          onUploadProof={uploadMediaProof}
+          onDeleteProof={deleteMediaProof}
+          onNotify={notify}
+          onOpenGallery={() => setGalleryOpen(true)}
+        />
+      </section>
+        </>
+      )}
 
       {/* HIDDEN-BY-DEFAULT 88-DAY CALENDAR DRAWER */}
       {calendarOpen && (
@@ -1927,6 +2032,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                   const st = getDateStatus(iso);
                   const goal = goalsByDate[iso];
                   const autoCrossed = st === "past" && !goal?.activity_type;
+                  const cellTaskCount = (tasksByDate[iso] ?? []).length;
+                  const cellProofCount = (mediaProofsByDate[iso] ?? []).length;
 
                   return (
                     <button
@@ -1965,7 +2072,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                         ) : null}
                       </div>
 
-                      <div className="w-full mt-1">
+                      <div className="w-full mt-1 flex items-center justify-between gap-1">
                         {dayCls.length > 0 ? (
                           <div className="flex gap-0.5 flex-wrap">
                             {dayCls.slice(0, 4).map((c) => (
@@ -1977,6 +2084,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                           </div>
                         ) : (
                           <span className="font-mono text-[8px] text-zinc-600">—</span>
+                        )}
+                        {(cellTaskCount > 0 || cellProofCount > 0) && (
+                          <span className="font-mono text-[8px] px-1 rounded bg-violet-500/25 text-violet-200">
+                            {cellTaskCount > 0 ? `${cellTaskCount}T` : `${cellProofCount}P`}
+                          </span>
                         )}
                       </div>
                     </button>
@@ -2005,6 +2117,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         open={galleryOpen}
         onClose={() => setGalleryOpen(false)}
         goalsByDate={goalsByDate}
+        mediaProofsByDate={mediaProofsByDate}
         initialDate={selectedDate}
         todayIST={initialTodayIST}
       />
