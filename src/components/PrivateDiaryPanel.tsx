@@ -28,12 +28,17 @@ interface SpeechRecognitionEventLike {
   results: ArrayLike<SpeechRecognitionResultLike>;
 }
 
+interface SpeechRecognitionErrorEventLike {
+  error?: string;
+}
+
 interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives?: number;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: SpeechRecognitionErrorEventLike) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
@@ -74,6 +79,15 @@ function formatBookDate(iso: string): string {
   }).format(dt);
 }
 
+function detectIOSDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  const ua = window.navigator.userAgent || "";
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1)
+  );
+}
+
 export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
   selectedDate,
   dateStatus,
@@ -90,11 +104,14 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
   const [interimText, setInterimText] = useState("");
   const [privacyBlur, setPrivacyBlur] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [iosKeyboardHint, setIosKeyboardHint] = useState(false);
 
-  // Voice auto-writing state
+  // Voice auto-writing state (iOS Safari + Desktop Chrome compatible)
   const [listening, setListening] = useState(false);
   const [voiceLang, setVoiceLang] = useState<"bn-IN" | "en-IN">("bn-IN");
   const recRef = useRef<SpeechRecognitionLike | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const interimRef = useRef("");
 
   // 3D book page-turn direction
   const [pageDir, setPageDir] = useState<"next" | "prev">("next");
@@ -109,8 +126,9 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
     setTitle(entry?.title || "");
     setBodyText(entry?.body_text || "");
     setInterimText("");
+    interimRef.current = "";
+    setIosKeyboardHint(false);
 
-    // Stop active voice session when flipping pages
     if (recRef.current) {
       try {
         recRef.current.stop();
@@ -139,8 +157,26 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
       } catch {}
       recRef.current = null;
     }
+    if (interimRef.current.trim()) {
+      const pending = interimRef.current.trim();
+      setBodyText((prev) => (prev ? `${prev.trimEnd()} ${pending}` : pending));
+      interimRef.current = "";
+      setInterimText("");
+    }
     setListening(false);
-    setInterimText("");
+  };
+
+  const focusIOSDictationFallback = (msg: string) => {
+    setIosKeyboardHint(true);
+    onNotify(msg);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
   };
 
   const toggleVoice = () => {
@@ -150,21 +186,29 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
       return;
     }
 
+    const isIOS = detectIOSDevice();
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionLike;
       webkitSpeechRecognition?: new () => SpeechRecognitionLike;
     };
     const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
     if (!SpeechRec) {
-      onNotify("Voice input not supported in this browser");
+      if (isIOS) {
+        focusIOSDictationFallback("iPhone কিবোর্ডের নিচে ডানদিকে 🎙️ আইকনে ট্যাপ করে বলো");
+      } else {
+        onNotify("Voice input not supported in this browser");
+      }
       return;
     }
 
     try {
       const rec = new SpeechRec();
       rec.lang = voiceLang;
-      rec.continuous = true;
+      // CRITICAL iOS Safari fix: continuous=true breaks webkitSpeechRecognition on iPhone!
+      rec.continuous = !isIOS;
       rec.interimResults = true;
+      rec.maxAlternatives = 1;
 
       rec.onresult = (event) => {
         let finalChunk = "";
@@ -184,26 +228,68 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
 
         if (finalChunk) {
           setBodyText((prev) => (prev ? `${prev.trimEnd()} ${finalChunk}` : finalChunk));
+          interimRef.current = "";
+          setInterimText("");
+        } else {
+          interimRef.current = liveChunk;
+          setInterimText(liveChunk);
         }
-        setInterimText(liveChunk);
       };
 
-      rec.onerror = () => {
+      rec.onerror = (event) => {
+        const code = event?.error || "";
+        recRef.current = null;
         setListening(false);
+        interimRef.current = "";
         setInterimText("");
+
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          if (isIOS) {
+            focusIOSDictationFallback("iPhone Safari/PWA-তে কিবোর্ডের 🎙️ বাটন দিয়ে বলো (১০০% কাজ করবে)");
+          } else {
+            onNotify("Microphone permission blocked — allow mic in browser settings");
+          }
+        } else if (code === "language-not-supported") {
+          if (isIOS) {
+            focusIOSDictationFallback("এই ভাষার জন্য iPhone কিবোর্ডের 🎙️ বাটন ব্যবহার করো বা ENG সিলেক্ট করো");
+          } else {
+            onNotify("Language not supported — switch to ENG");
+          }
+        } else if (code === "no-speech") {
+          onNotify("কোনো কথা শোনা যায়নি — আবার ট্যাপ করে বলো");
+        } else if (code && code !== "aborted") {
+          if (isIOS) {
+            focusIOSDictationFallback("iPhone কিবোর্ডের 🎙️ আইকনে ট্যাপ করে অটো-রাইট করো");
+          } else {
+            onNotify(`Mic error: ${code}`);
+          }
+        }
       };
+
       rec.onend = () => {
+        if (interimRef.current.trim()) {
+          const pending = interimRef.current.trim();
+          setBodyText((prev) => (prev ? `${prev.trimEnd()} ${pending}` : pending));
+          interimRef.current = "";
+          setInterimText("");
+        }
+        recRef.current = null;
         setListening(false);
-        setInterimText("");
       };
 
       recRef.current = rec;
       rec.start();
+      setIosKeyboardHint(false);
       setListening(true);
       onNotify(voiceLang === "bn-IN" ? "🎙️ বাংলায় বলো—নিজেই লেখা হবে" : "🎙️ Speak now—writing automatically");
     } catch {
+      recRef.current = null;
       setListening(false);
-      onNotify("Could not start microphone");
+      if (isIOS) {
+        focusIOSDictationFallback("iPhone কিবোর্ডের নিচে ডানদিকে 🎙️ বাটনে ট্যাপ করে বলো");
+      } else {
+        onNotify("Could not start microphone");
+      }
     }
   };
 
@@ -234,6 +320,7 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
       setTitle(autoTitle);
       setBodyText(combinedBody);
       setInterimText("");
+      interimRef.current = "";
       onNotify("✓ Diary Page Saved");
     } else {
       onNotify(res.error || "Failed to save diary");
@@ -341,6 +428,22 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
           })}
         </div>
 
+        {/* iPhone Native Keyboard Dictation Helper Pill (Only appears if iOS blocks web mic) */}
+        {iosKeyboardHint && !isLocked && (
+          <div className="relative z-10 mx-4 sm:mx-6 mt-3 px-3.5 py-2 rounded-2xl bg-sky-500/15 border border-sky-400/30 text-[11px] text-sky-100 flex items-center justify-between gap-2">
+            <span>
+              iPhone-এ নিখুঁত ভয়েস টাইপিংয়ের জন্য কিবোর্ডের নিচে ডানদিকে <strong>🎙️ Dictation</strong> আইকনে ট্যাপ করো।
+            </span>
+            <button
+              type="button"
+              onClick={() => setIosKeyboardHint(false)}
+              className="text-sky-200/80 hover:text-white font-semibold shrink-0"
+            >
+              OK
+            </button>
+          </div>
+        )}
+
         {/* Ruled Notebook Paper Writing Area (32px exact rule alignment) */}
         <div
           className={`relative z-10 pl-10 sm:pl-14 pr-4 sm:pr-7 pt-2 pb-4 transition-all duration-300 ${
@@ -357,10 +460,12 @@ export const PrivateDiaryPanel: React.FC<PrivateDiaryPanelProps> = ({
           />
 
           <textarea
+            ref={textareaRef}
             rows={9}
             disabled={isLocked}
             value={fullDisplayText}
             onChange={(e) => {
+              interimRef.current = "";
               setInterimText("");
               setBodyText(e.target.value);
             }}
