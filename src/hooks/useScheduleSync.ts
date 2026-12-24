@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useEffect, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
@@ -11,11 +11,6 @@ export interface DailyGoalRecord {
   photo_b2_key: string | null;
 }
 
-/**
- * Memory-leak-safe Supabase sync hook:
- * 1. Uses AbortController to cancel in-flight fetch on unmount/user change.
- * 2. Explicitly removes Supabase realtime channel in cleanup function.
- */
 export function useScheduleSync(userId: string | null) {
   const [goalsByDate, setGoalsByDate] = useState<Record<string, DailyGoalRecord>>({});
   const [loading, setLoading] = useState(false);
@@ -37,7 +32,7 @@ export function useScheduleSync(userId: string | null) {
       if (!mounted || controller.signal.aborted) return;
       if (!error && data) {
         const map: Record<string, DailyGoalRecord> = {};
-        for (const row of data) map[row.schedule_date] = row;
+        for (const row of data as DailyGoalRecord[]) map[row.schedule_date] = row;
         setGoalsByDate(map);
       }
       setLoading(false);
@@ -50,11 +45,12 @@ export function useScheduleSync(userId: string | null) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "daily_physical_goals", filter: `user_id=eq.${userId}` },
-        (payload: { new: DailyGoalRecord }) => {
-          if (!mounted || !payload.new?.schedule_date) return;
+        (payload) => {
+          const nextRow = payload.new as Partial<DailyGoalRecord> | undefined;
+          if (!mounted || !nextRow?.schedule_date) return;
           setGoalsByDate((prev) => ({
             ...prev,
-            [payload.new.schedule_date]: payload.new,
+            [nextRow.schedule_date!]: nextRow as DailyGoalRecord,
           }));
         }
       )
