@@ -1354,6 +1354,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             selectedDate={selectedDate}
             dateStatus={dateStatus}
             entry={diaryByDate[selectedDate]}
+            onShiftDate={(delta) => goToDate(shiftDateISO(selectedDate, delta))}
             onSaveDiary={saveDiary}
             onNotify={notify}
           />
