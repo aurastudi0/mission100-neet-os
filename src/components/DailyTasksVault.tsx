@@ -174,50 +174,37 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
   };
 
   const doneCount = tasks.filter((t) => t.is_done).length;
-  const pdfCount = tasks.filter((t) => t.item_type === "pdf").length;
-  const imgCount = tasks.filter((t) => t.item_type === "image").length;
 
   return (
     <div className="space-y-4">
-      {/* Clean Apple Vault Header */}
-      <div className="aurora-glass rounded-[28px] border border-white/[0.11] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
+      {/* Ultra-Minimal Inline Title Strip (No Separate Heavy Header Card) */}
+      <div className="px-1 flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
           <h2 className="text-base font-semibold text-white tracking-[-0.02em]">
             Tasks Vault
           </h2>
-          <p className="text-xs text-white/50 mt-0.5 tabular-nums">
-            {tasks.length} saved ({doneCount} done) · {pdfCount} PDF · {imgCount} Image
-          </p>
+          {tasks.length > 0 && (
+            <span className="text-xs text-white/45 tabular-nums">
+              {doneCount}/{tasks.length}
+            </span>
+          )}
         </div>
 
-        <span
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
-            dateStatus === "today"
-              ? "bg-[#30D158]/15 text-[#30D158] border-[#30D158]/30"
-              : "bg-white/[0.05] text-white/60 border-white/[0.1]"
-          }`}
-        >
-          {dateStatus === "today" ? (
-            <>
-              <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" />
-              <span>Live Today</span>
-            </>
-          ) : (
-            <>
-              <Lock className="w-3 h-3" />
-              <span>Read-only Archive</span>
-            </>
-          )}
-        </span>
+        {isLocked && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-medium text-white/55">
+            <Lock className="w-3 h-3" />
+            <span>Read-only</span>
+          </span>
+        )}
       </div>
 
-      {/* Zero-Typing Fast Uploader (PDF & Image Only — Strict IST Lock) */}
+      {/* Zero-Typing Fast Uploader (Progressive Disclosure: Label + Save appear only after picking a file) */}
       {!isLocked && (
         <form
           onSubmit={handleSubmit}
           className="aurora-glass rounded-[28px] border border-white/[0.11] p-4 sm:p-5 space-y-3.5"
         >
-          {/* 2-Segment Apple Control: PDF File | Image */}
+          {/* 2-Segment Apple Control: PDF Sheet | Photo / Notes */}
           <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
             {(
               [
@@ -233,6 +220,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                   onClick={() => {
                     setMode(tab.id);
                     setSelectedFile(null);
+                    setTitle("");
                     if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
                   className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold transition ${
@@ -272,7 +260,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
           {/* Tap-to-Pick File Dropzone */}
           <div
             onClick={() => fileInputRef.current?.click()}
-            className="cursor-pointer rounded-2xl border border-dashed border-white/[0.18] hover:border-white/35 bg-white/[0.03] hover:bg-white/[0.05] px-4 py-5 text-center space-y-1.5 transition"
+            className="cursor-pointer rounded-2xl border border-dashed border-white/[0.18] hover:border-white/35 bg-white/[0.03] hover:bg-white/[0.05] px-4 py-7 text-center space-y-2 transition active:scale-[0.99]"
           >
             <input
               ref={fileInputRef}
@@ -282,12 +270,12 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null;
                 setSelectedFile(file);
-                if (file && !title.trim()) {
+                if (file) {
                   setTitle(file.name.replace(/\.[^/.]+$/, "").slice(0, 80));
                 }
               }}
             />
-            <div className="w-10 h-10 mx-auto rounded-2xl bg-white/[0.08] border border-white/[0.12] flex items-center justify-center text-white/85">
+            <div className="w-11 h-11 mx-auto rounded-2xl bg-white/[0.08] border border-white/[0.12] flex items-center justify-center text-white/85">
               <Upload className="w-4 h-4" />
             </div>
             {selectedFile ? (
@@ -296,54 +284,53 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                   {selectedFile.name}
                 </p>
                 <p className="text-[11px] text-[#30D158] tabular-nums">
-                  Ready · {formatKB(selectedFile.size)} (Tap to change)
+                  Ready · {formatKB(selectedFile.size)}
                 </p>
               </div>
             ) : (
               <div className="space-y-0.5">
-                <p className="text-xs font-medium text-white/85">
-                  {mode === "pdf" ? "Tap to upload PDF question sheet" : "Tap to upload photo or notes"}
+                <p className="text-sm font-medium text-white/90">
+                  {mode === "pdf" ? "Tap to upload PDF sheet" : "Tap to upload photo or notes"}
                 </p>
                 <p className="text-[11px] text-white/40">
-                  {mode === "pdf" ? "Max 15 MB · Instant cloud archive" : "Auto HD WebP compression"}
+                  {mode === "pdf" ? "Max 15 MB · Cloud archive" : "Auto HD WebP compression"}
                 </p>
               </div>
             )}
           </div>
 
-          {/* Optional Short Label + Save CTA */}
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Optional short label..."
-              className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full bg-white/[0.04] border border-white/[0.1] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/30"
-            />
-            <button
-              type="submit"
-              disabled={submitting || !selectedFile}
-              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-40 shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{submitting ? "Saving..." : "Save"}</span>
-            </button>
-          </div>
+          {/* Progressive Disclosure: Show Label + Save ONLY after a file is picked */}
+          {selectedFile && (
+            <div className="ios-tab-pop flex items-center gap-2 pt-0.5">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Short label..."
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full bg-white/[0.05] border border-white/[0.12] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/30"
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-40 shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{submitting ? "Saving..." : "Save"}</span>
+              </button>
+            </div>
+          )}
         </form>
       )}
 
-      {/* Saved Files Grid */}
+      {/* Saved Files Grid (Hidden Empty Box on Today — Only shown when Locked & Empty) */}
       {tasks.length === 0 ? (
-        <div className="aurora-glass rounded-[28px] border border-white/[0.1] p-10 text-center space-y-1.5">
-          <p className="text-sm font-medium text-white/75">
-            {isLocked
-              ? "এই তারিখে কোনো PDF বা ছবি সেভ করা হয়নি।"
-              : "উপরের বক্সে ট্যাপ করে আজকের PDF বা ছবির নোট সরাসরি সেভ করো।"}
-          </p>
-          <p className="text-xs text-white/40">
-            Zero typing required · Permanently archived by date.
-          </p>
-        </div>
+        isLocked ? (
+          <div className="aurora-glass rounded-[28px] border border-white/[0.1] p-8 text-center">
+            <p className="text-xs font-medium text-white/55">
+              এই তারিখে কোনো PDF বা ছবি সেভ করা হয়নি।
+            </p>
+          </div>
+        ) : null
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {tasks.map((task) => {
