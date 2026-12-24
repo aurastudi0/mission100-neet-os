@@ -25,6 +25,7 @@ import {
   useScheduleSync,
 } from "@/hooks/useScheduleSync";
 import { getSubjectTheme, SubjectArtwork } from "@/components/SubjectArtwork";
+import { InstallAppButton } from "@/components/InstallAppButton";
 
 export interface LectureItem {
   id: string;
@@ -676,6 +677,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
+
+          <InstallAppButton isStandaloneApp={isStandaloneApp} />
 
           {/* Calendar Drawer Trigger */}
           <button
