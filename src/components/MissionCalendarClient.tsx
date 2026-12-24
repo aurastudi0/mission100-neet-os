@@ -11,8 +11,11 @@ import {
   Dumbbell,
   Flame,
   Footprints,
+  Images,
   Lock,
   Maximize2,
+  Mic,
+  ShieldAlert,
   Minimize2,
   Pause,
   Play,
@@ -31,6 +34,9 @@ import {
 } from "@/hooks/useScheduleSync";
 import { getSubjectTheme, SubjectArtwork } from "@/components/SubjectArtwork";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import { ConfessionModal } from "@/components/ConfessionModal";
+import { ProofGalleryModal } from "@/components/ProofGalleryModal";
+import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
 
 export interface LectureItem {
@@ -117,14 +123,19 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     goalsByDate,
     syncStatus,
     syncError,
+    confessionsByDate,
     saveClassOverride,
     saveDailyGoal,
+    saveConfession,
     refreshNow,
   } = useScheduleSync(OWNER_USER_ID);
 
   // ALWAYS open on TODAY (initialTodayIST)
   const [selectedDate, setSelectedDate] = useState(initialTodayIST);
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [confessionOpen, setConfessionOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
+  const [slideDir, setSlideDir] = useState<"next" | "prev">("next");
   const [calYear, setCalYear] = useState(() => Number(initialTodayIST.slice(0, 4)));
   const [calMonth, setCalMonth] = useState(() => Number(initialTodayIST.slice(5, 7)) - 1);
   const [subjectFilter, setSubjectFilter] = useState("ALL");
@@ -329,7 +340,42 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     return count;
   }, [goalsByDate, initialTodayIST]);
 
-  // Hydrate Physical Goal draft fields
+  // 7-Day Mistake Pattern Detector & Anti-Repeat Shield
+  const { recentTagCounts, antiRepeatShield } = useMemo(() => {
+    const counts: Record<string, number> = {};
+    let latestRuleForTag: Record<string, string> = {};
+    for (let i = 1; i <= 7; i++) {
+      const d = shiftDateISO(initialTodayIST, -i);
+      const c = confessionsByDate[d];
+      if (!c) continue;
+      counts[c.mistake_tag] = (counts[c.mistake_tag] || 0) + 1;
+      if (c.next_day_rule && !latestRuleForTag[c.mistake_tag]) {
+        latestRuleForTag[c.mistake_tag] = c.next_day_rule;
+      }
+    }
+    const repeated = Object.entries(counts)
+      .filter(([, n]) => n >= 2)
+      .sort((a, b) => b[1] - a[1])[0];
+    const yesterdayConf = confessionsByDate[shiftDateISO(initialTodayIST, -1)];
+
+    let shield: { tag: string; count: number; rule: string } | null = null;
+    if (repeated) {
+      shield = {
+        tag: repeated[0],
+        count: repeated[1],
+        rule: latestRuleForTag[repeated[0]] || "Break this pattern today.",
+      };
+    } else if (yesterdayConf) {
+      shield = {
+        tag: yesterdayConf.mistake_tag,
+        count: 1,
+        rule: yesterdayConf.next_day_rule || yesterdayConf.confession_text,
+      };
+    }
+    return { recentTagCounts: counts, antiRepeatShield: shield };
+  }, [confessionsByDate, initialTodayIST]);
+
+    // Hydrate Physical Goal draft fields
   useEffect(() => {
     setDraftGoalType(selectedGoal?.activity_type ?? null);
     setDraftDuration(selectedGoal?.duration_minutes ? String(selectedGoal.duration_minutes) : "");
@@ -367,12 +413,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   }, [selectedGoal?.photo_b2_key]);
 
   const selectSlide = useCallback((idx: number) => {
-    setActiveSlideIdx(idx);
+    setActiveSlideIdx((prev) => {
+      setSlideDir(idx >= prev ? "next" : "prev");
+      return idx;
+    });
     setSlideTickKey((k) => k + 1);
   }, []);
 
   const stepSlide = useCallback(
     (delta: number) => {
+      setSlideDir(delta >= 0 ? "next" : "prev");
       setActiveSlideIdx((prev) => (prev + delta + daySlides.length) % daySlides.length);
       setSlideTickKey((k) => k + 1);
     },
@@ -538,30 +588,30 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     if (selectedFile) {
       setUploadingB2(true);
       try {
-        const presignRes = await fetch("/api/workout-photo/presign", {
+        const compressed = await compressWorkoutImage(selectedFile, 1280, 0.78);
+        const formData = new FormData();
+        formData.append("file", compressed.file);
+        formData.append("userId", OWNER_USER_ID);
+        formData.append("dateISO", selectedDate);
+
+        const uploadRes = await fetch("/api/workout-photo/upload", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            userId: OWNER_USER_ID,
-            dateISO: selectedDate,
-            contentType: selectedFile.type || "image/jpeg",
-            fileSize: selectedFile.size,
-          }),
+          body: formData,
         });
-        if (!presignRes.ok) {
-          const errJson = await presignRes.json().catch(() => ({}));
-          throw new Error(errJson.error || "Presign failed");
+        const uploadJson = await uploadRes.json().catch(() => ({}));
+        if (!uploadRes.ok || !uploadJson.objectKey) {
+          throw new Error(uploadJson.error || `Upload HTTP ${uploadRes.status}`);
         }
-        const { uploadUrl, objectKey } = await presignRes.json();
-        const putRes = await fetch(uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": selectedFile.type || "image/jpeg" },
-          body: selectedFile,
-        });
-        if (!putRes.ok) throw new Error("B2 upload failed");
-        photoB2Key = objectKey;
+        photoB2Key = uploadJson.objectKey as string;
+        if (compressed.compressedBytes < compressed.originalBytes) {
+          notify(
+            `HD Compressed ${formatKB(compressed.originalBytes)} → ${formatKB(compressed.compressedBytes)} ✓`
+          );
+        }
       } catch (err) {
-        notify(`Photo skipped: ${(err as Error).message}`);
+        notify(`Photo upload error: ${(err as Error).message}`);
+        setUploadingB2(false);
+        return;
       } finally {
         setUploadingB2(false);
       }
@@ -727,6 +777,28 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
             </button>
 
+            <button
+              type="button"
+              onClick={() => setGalleryOpen(true)}
+              aria-label="Proof Photo Gallery"
+              className="w-8 h-8 rounded-xl bg-zinc-900 border border-white/15 text-emerald-300 flex items-center justify-center active:scale-90 transition"
+            >
+              <Images className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfessionOpen(true)}
+              aria-label="Daily Voice Confession"
+              className={`w-8 h-8 rounded-xl border flex items-center justify-center transition ${
+                confessionsByDate[selectedDate]
+                  ? "bg-[#D71921]/25 border-[#D71921]/60 text-[#ff868c]"
+                  : "bg-zinc-900 border-white/15 text-zinc-200"
+              }`}
+            >
+              <Mic className="w-4 h-4" />
+            </button>
+
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
 
             {!isLocked && (
@@ -816,6 +888,28 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               </button>
             </div>
 
+            <button
+              type="button"
+              onClick={() => setGalleryOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 border border-white/15 hover:border-emerald-400/50 text-emerald-300 font-mono text-xs font-bold transition active:scale-95"
+            >
+              <Images className="w-3.5 h-3.5" />
+              <span>Proofs</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setConfessionOpen(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-mono text-xs font-bold transition ${
+                confessionsByDate[selectedDate]
+                  ? "bg-[#D71921]/20 border-[#D71921]/50 text-[#ff868c]"
+                  : "bg-zinc-900 border-white/15 text-zinc-200 hover:border-white/35"
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" />
+              <span>Confess</span>
+            </button>
+
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
 
             <button
@@ -839,7 +933,29 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </header>
       )}
 
-      {/* PRE-MIDNIGHT 9:30 PM IST DAY-CLOSING ALERT */}
+      {/* ANTI-REPEAT SHIELD (Shows yesterday's rule or 7-day repeated mistake pattern on Today) */}
+      {dateStatus === "today" && antiRepeatShield && (
+        <button
+          type="button"
+          onClick={() => setConfessionOpen(true)}
+          className="w-full text-left rounded-xl border border-[#D71921]/40 bg-gradient-to-r from-[#D71921]/20 via-zinc-950/80 to-transparent px-3.5 py-2 flex items-center justify-between gap-2 transition hover:border-[#D71921]/70"
+        >
+          <span className="inline-flex items-center gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 text-[#ff6b72] shrink-0" />
+            <span className="text-[11px] font-mono text-zinc-100 truncate">
+              <strong className="text-[#ff868c]">
+                {antiRepeatShield.count >= 2
+                  ? `REPEAT ALERT (${antiRepeatShield.count}x): ${antiRepeatShield.tag}`
+                  : `TODAY'S RULE (${antiRepeatShield.tag})`}
+              </strong>{" "}
+              — {antiRepeatShield.rule}
+            </span>
+          </span>
+          <span className="font-mono text-[10px] text-zinc-400 shrink-0">MIRROR</span>
+        </button>
+      )}
+
+            {/* PRE-MIDNIGHT 9:30 PM IST DAY-CLOSING ALERT */}
       {showClosingAlert && (
         <div className="rounded-xl border border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-[#D71921]/20 to-amber-500/10 px-3.5 py-2 flex items-center justify-between gap-2 font-mono text-[11px] text-amber-200">
           <span className="inline-flex items-center gap-1.5">
@@ -1044,7 +1160,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 return (
                   <article
                     key={`${currentSlide.id}-${slideTickKey}`}
-                    className={`animate-card-reveal relative w-full min-h-[70dvh] rounded-[34px] border overflow-hidden bg-gradient-to-b ${theme.phoneBg} shadow-[0_24px_70px_rgba(0,0,0,0.75)] flex flex-col justify-between p-4 ${
+                    className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative w-full min-h-[70dvh] rounded-[34px] border overflow-hidden bg-gradient-to-b ${theme.phoneBg} shadow-[0_24px_70px_rgba(0,0,0,0.75)] flex flex-col justify-between p-4 ${
                       lec.isCompleted ? "border-emerald-400/60" : theme.ring
                     }`}
                   >
@@ -1156,7 +1272,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               return (
                 <article
                   key={`${currentSlide.id}-${slideTickKey}`}
-                  className={`animate-card-reveal relative overflow-hidden rounded-[32px] border transition-all duration-500 bg-[#141419]/95 backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] flex flex-col justify-between ${
+                  className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[32px] border transition-all duration-500 bg-[#141419]/95 backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.12)] flex flex-col justify-between ${
                     lec.isCompleted ? "border-emerald-400/55" : theme.ring
                   } ${viewportMode === "tablet" ? "w-[460px] min-h-[430px]" : "w-[540px] min-h-[450px]"}`}
                 >
@@ -1257,7 +1373,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             /* PHYSICAL GOAL HERO CARD (Specialized Visual Phone vs Desktop) */
             <article
               key={`workout-${selectedDate}-${slideTickKey}`}
-              className={`animate-card-reveal relative overflow-hidden rounded-[34px] border border-emerald-400/45 shadow-[0_24px_80px_rgba(0,0,0,0.7)] flex flex-col justify-between ${
+              className={`${slideDir === "next" ? "ios-slide-next" : "ios-slide-prev"} relative overflow-hidden rounded-[34px] border border-emerald-400/45 shadow-[0_24px_80px_rgba(0,0,0,0.7)] flex flex-col justify-between ${
                 isPhone
                   ? "w-full min-h-[70dvh] bg-gradient-to-b from-[#063826] via-[#131318] to-[#0a0a0d] p-4"
                   : viewportMode === "tablet"
@@ -1306,9 +1422,15 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
               {/* Full-bleed Photo / Visual Poster */}
               <label
+                onClick={(e) => {
+                  if (isLocked && remotePhotoUrl) {
+                    e.preventDefault();
+                    setGalleryOpen(true);
+                  }
+                }}
                 className={`relative z-10 block overflow-hidden border border-white/10 bg-zinc-950/75 cursor-pointer group ${
                   isPhone ? "h-56 rounded-3xl my-2" : "mx-6 mt-5 h-40 rounded-2xl"
-                } ${isLocked ? "pointer-events-none" : ""}`}
+                }`}
               >
                 {previewUrl || remotePhotoUrl ? (
                   <img
@@ -1534,7 +1656,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-md"
           onClick={(e) => e.target === e.currentTarget && setCalendarOpen(false)}
         >
-          <div className="w-full max-w-4xl max-h-[90vh] rounded-3xl border border-white/15 bg-[#121216]/95 backdrop-blur-2xl overflow-hidden flex flex-col shadow-2xl">
+          <div className="ios-sheet-up w-full max-w-4xl max-h-[90vh] rounded-3xl border border-white/15 bg-[#121216]/95 backdrop-blur-2xl overflow-hidden flex flex-col shadow-2xl">
             <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <button
@@ -1674,7 +1796,28 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </div>
       )}
 
-      {/* TOAST */}
+      {/* DAILY VOICE CONFESSION & HONEST MIRROR MODAL */}
+      <ConfessionModal
+        open={confessionOpen}
+        onClose={() => setConfessionOpen(false)}
+        selectedDate={selectedDate}
+        dateStatus={dateStatus}
+        existing={confessionsByDate[selectedDate]}
+        recentTagCounts={recentTagCounts}
+        onSave={saveConfession}
+        notify={notify}
+      />
+
+            {/* INTERACTIVE SLIDING PROOF PHOTO GALLERY */}
+      <ProofGalleryModal
+        open={galleryOpen}
+        onClose={() => setGalleryOpen(false)}
+        goalsByDate={goalsByDate}
+        initialDate={selectedDate}
+        todayIST={initialTodayIST}
+      />
+
+            {/* TOAST */}
       {toast && (
         <div className="fixed bottom-16 right-4 z-50 px-4 py-2 rounded-2xl bg-white text-zinc-950 font-mono text-xs font-bold shadow-2xl">
           {toast}

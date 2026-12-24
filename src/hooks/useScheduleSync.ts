@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 export const OWNER_USER_ID = "mission100-owner";
-const CACHE_KEY = "mission100_next_state_v2";
+const CACHE_KEY = "mission100_next_state_v6";
 
 export interface ClassOverrideRecord {
   lecture_id: string;
@@ -24,6 +24,14 @@ export interface DailyGoalRecord {
   distance_or_sets: string | null;
   note: string | null;
   photo_b2_key: string | null;
+  updated_at?: string;
+}
+
+export interface DailyConfessionRecord {
+  schedule_date: string;
+  mistake_tag: string;
+  confession_text: string;
+  next_day_rule: string | null;
   updated_at?: string;
 }
 
@@ -48,23 +56,27 @@ interface SaveGoalInput {
   photoB2Key: string | null;
 }
 
-/**
- * 3-Layer Instant Cross-Device Sync Hook:
- * 1) Server-authoritative API routes (no-store)
- * 2) Supabase Realtime Broadcast + postgres_changes (< 300ms push to all open devices)
- * 3) Auto re-hydration on tab focus, visibilitychange, and network reconnect
- */
+interface SaveConfessionInput {
+  scheduleDate: string;
+  mistakeTag: string;
+  confessionText: string;
+  nextDayRule: string;
+}
+
 export function useScheduleSync(userId: string = OWNER_USER_ID) {
   const [overridesById, setOverridesById] = useState<Record<string, ClassOverrideRecord>>({});
   const [goalsByDate, setGoalsByDate] = useState<Record<string, DailyGoalRecord>>({});
+  const [confessionsByDate, setConfessionsByDate] = useState<Record<string, DailyConfessionRecord>>({});
   const [syncStatus, setSyncStatus] = useState<SyncStatus>("syncing");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   const overridesRef = useRef<Record<string, ClassOverrideRecord>>(overridesById);
   const goalsRef = useRef<Record<string, DailyGoalRecord>>(goalsByDate);
+  const confessionsRef = useRef<Record<string, DailyConfessionRecord>>(confessionsByDate);
   overridesRef.current = overridesById;
   goalsRef.current = goalsByDate;
+  confessionsRef.current = confessionsByDate;
 
   const clientIdRef = useRef<string>(
     typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -74,7 +86,6 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
   const channelRef = useRef<ReturnType<ReturnType<typeof getSupabaseBrowserClient>["channel"]> | null>(null);
   const activeFetchRef = useRef<AbortController | null>(null);
 
-  // Hydrate instant warm cache on mount while server fetch runs
   useEffect(() => {
     try {
       const raw = localStorage.getItem(CACHE_KEY);
@@ -82,27 +93,28 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
       const parsed = JSON.parse(raw);
       if (parsed.overridesById) setOverridesById(parsed.overridesById);
       if (parsed.goalsByDate) setGoalsByDate(parsed.goalsByDate);
+      if (parsed.confessionsByDate) setConfessionsByDate(parsed.confessionsByDate);
     } catch {
       // Ignore corrupt cache
     }
   }, []);
 
-  // Persist local warm cache debounced
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify({ overridesById, goalsByDate }));
+        localStorage.setItem(
+          CACHE_KEY,
+          JSON.stringify({ overridesById, goalsByDate, confessionsByDate })
+        );
       } catch {
         // Ignore quota errors
       }
     }, 200);
     return () => clearTimeout(t);
-  }, [overridesById, goalsByDate]);
+  }, [overridesById, goalsByDate, confessionsByDate]);
 
   const fetchFromServer = useCallback(async (silent = false) => {
-    if (activeFetchRef.current) {
-      activeFetchRef.current.abort();
-    }
+    if (activeFetchRef.current) activeFetchRef.current.abort();
     const controller = new AbortController();
     activeFetchRef.current = controller;
 
@@ -110,11 +122,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
     try {
       const res = await fetch(
         `/api/schedule?userId=${encodeURIComponent(userId)}&t=${Date.now()}`,
-        {
-          method: "GET",
-          cache: "no-store",
-          signal: controller.signal,
-        }
+        { method: "GET", cache: "no-store", signal: controller.signal }
       );
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -133,8 +141,14 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
         nextGoals[row.schedule_date] = row;
       }
 
+      const nextConfessions: Record<string, DailyConfessionRecord> = {};
+      for (const row of (json.confessions ?? []) as DailyConfessionRecord[]) {
+        nextConfessions[row.schedule_date] = row;
+      }
+
       setOverridesById(nextOverrides);
       setGoalsByDate(nextGoals);
+      setConfessionsByDate(nextConfessions);
       setSyncStatus("synced");
       setSyncError(null);
       setLastSyncedAt(new Date().toISOString());
@@ -145,7 +159,6 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
     }
   }, [userId]);
 
-  // Initial fetch + Realtime subscription + Focus/Visibility/Online auto-resync
   useEffect(() => {
     let mounted = true;
     fetchFromServer(false);
@@ -171,10 +184,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
             fetchFromServer(true);
             return;
           }
-          setOverridesById((prev) => ({
-            ...prev,
-            [row.lecture_id!]: row as ClassOverrideRecord,
-          }));
+          setOverridesById((prev) => ({ ...prev, [row.lecture_id!]: row as ClassOverrideRecord }));
           setLastSyncedAt(new Date().toISOString());
         }
       )
@@ -188,9 +198,23 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
             fetchFromServer(true);
             return;
           }
-          setGoalsByDate((prev) => ({
+          setGoalsByDate((prev) => ({ ...prev, [row.schedule_date!]: row as DailyGoalRecord }));
+          setLastSyncedAt(new Date().toISOString());
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "daily_confessions" },
+        (payload) => {
+          if (!mounted) return;
+          const row = payload.new as Partial<DailyConfessionRecord> | undefined;
+          if (!row?.schedule_date) {
+            fetchFromServer(true);
+            return;
+          }
+          setConfessionsByDate((prev) => ({
             ...prev,
-            [row.schedule_date!]: row as DailyGoalRecord,
+            [row.schedule_date!]: row as DailyConfessionRecord,
           }));
           setLastSyncedAt(new Date().toISOString());
         }
@@ -255,9 +279,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
           body: JSON.stringify({ userId, ...input }),
         });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(json.error || `HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
         if (json.data) {
           setOverridesById((prev) => ({ ...prev, [input.lectureId]: json.data as ClassOverrideRecord }));
         }
@@ -306,9 +328,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
           body: JSON.stringify({ userId, ...input }),
         });
         const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(json.error || `HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
         if (json.data) {
           setGoalsByDate((prev) => ({ ...prev, [input.scheduleDate]: json.data as DailyGoalRecord }));
         }
@@ -333,14 +353,66 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
     [userId, broadcastChange]
   );
 
+  const saveConfession = useCallback(
+    async (input: SaveConfessionInput): Promise<{ ok: boolean; error?: string }> => {
+      const rollbackPrev = confessionsRef.current[input.scheduleDate];
+      const optimistic: DailyConfessionRecord = {
+        schedule_date: input.scheduleDate,
+        mistake_tag: input.mistakeTag,
+        confession_text: input.confessionText,
+        next_day_rule: input.nextDayRule || null,
+        updated_at: new Date().toISOString(),
+      };
+
+      setConfessionsByDate((prev) => ({ ...prev, [input.scheduleDate]: optimistic }));
+      setSyncStatus("saving");
+
+      try {
+        const res = await fetch("/api/confession", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ userId, ...input }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`);
+        if (json.data) {
+          setConfessionsByDate((prev) => ({
+            ...prev,
+            [input.scheduleDate]: json.data as DailyConfessionRecord,
+          }));
+        }
+        setSyncStatus("synced");
+        setSyncError(null);
+        setLastSyncedAt(new Date().toISOString());
+        broadcastChange();
+        return { ok: true };
+      } catch (err) {
+        setConfessionsByDate((prev) => {
+          const next = { ...prev };
+          if (rollbackPrev) next[input.scheduleDate] = rollbackPrev;
+          else delete next[input.scheduleDate];
+          return next;
+        });
+        const message = (err as Error)?.message || "Failed to save confession";
+        setSyncStatus("error");
+        setSyncError(message);
+        return { ok: false, error: message };
+      }
+    },
+    [userId, broadcastChange]
+  );
+
   return {
     overridesById,
     goalsByDate,
+    confessionsByDate,
     syncStatus,
     syncError,
     lastSyncedAt,
     saveClassOverride,
     saveDailyGoal,
+    saveConfession,
     refreshNow: () => fetchFromServer(false),
   };
 }

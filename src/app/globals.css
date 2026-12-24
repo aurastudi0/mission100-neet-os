@@ -9,9 +9,10 @@
 body {
   background-color: #09090b;
   background-image:
-    radial-gradient(circle at 50% 0%, rgba(215, 25, 33, 0.08), transparent 45%),
+    radial-gradient(circle at 50% 0%, rgba(215, 25, 33, 0.09), transparent 46%),
     radial-gradient(rgba(255, 255, 255, 0.065) 1px, transparent 1px);
   background-size: 100% 100%, 20px 20px;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -36,19 +37,58 @@ body {
   animation: slideProgress 6000ms linear forwards;
 }
 
-@keyframes cardReveal {
-  from {
+/* Smooth Apple iOS Spring Physics Animations */
+@keyframes iosSlideNext {
+  0% {
     opacity: 0;
-    transform: translateY(8px) scale(0.985);
+    transform: translate3d(28px, 0, 0) scale(0.965);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
+@keyframes iosSlidePrev {
+  0% {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0) scale(0.965);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes iosSheetUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-slide-next {
+  animation: iosSlideNext 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-slide-prev {
+  animation: iosSlidePrev 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.ios-sheet-up {
+  animation: iosSheetUp 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 .animate-card-reveal {
-  animation: cardReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: iosSlideNext 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 @supports (padding: max(0px)) {

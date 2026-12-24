@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     const userId = searchParams.get("userId") || "mission100-owner";
 
     const supabase = getAdminSupabase();
-    const [overridesRes, goalsRes] = await Promise.all([
+    const [overridesRes, goalsRes, confessionsRes] = await Promise.all([
       supabase
         .from("user_class_overrides")
         .select("*")
@@ -35,6 +35,11 @@ export async function GET(req: Request) {
         .select("*")
         .eq("user_id", userId)
         .order("updated_at", { ascending: true }),
+      supabase
+        .from("daily_confessions")
+        .select("*")
+        .eq("user_id", userId)
+        .order("schedule_date", { ascending: false }),
     ]);
 
     if (overridesRes.error) {
@@ -44,10 +49,14 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: goalsRes.error.message }, { status: 400, headers: NO_STORE_HEADERS });
     }
 
+    // Graceful fallback if user hasn't run v6_confessions_migration.sql yet
+    const confessions = confessionsRes.error ? [] : (confessionsRes.data ?? []);
+
     return NextResponse.json(
       {
         overrides: overridesRes.data ?? [],
         goals: goalsRes.data ?? [],
+        confessions,
         serverTime: new Date().toISOString(),
       },
       { headers: NO_STORE_HEADERS }
