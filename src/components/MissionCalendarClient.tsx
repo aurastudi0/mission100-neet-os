@@ -1452,7 +1452,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     </div>
                   )}
 
-                  <div className="grid grid-cols-12 min-h-[420px]">
+                  <div className="grid grid-cols-12 h-[420px] overflow-hidden">
                     {/* LEFT 6 COLS: Luminous Subject Artwork Gallery Frame */}
                     <div
                       onClick={() => setExpandedSlideId(isExpanded ? null : currentSlide.id)}
@@ -1607,7 +1607,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     setGalleryOpen(true);
                   }
                 }}
-                className="relative z-10 block aspect-[4/3] w-full rounded-3xl overflow-hidden border border-white/10 bg-zinc-950/80 cursor-pointer my-2"
+                className="relative z-10 block h-56 w-full rounded-3xl overflow-hidden border border-white/10 bg-[#080c1c] cursor-pointer my-2 shrink-0"
               >
                 {previewUrl || remotePhotoUrl || selectedGoal?.photo_b2_key ? (
                   <AuroraImage
@@ -1742,8 +1742,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 </div>
               )}
 
-              <div className="grid grid-cols-12 min-h-[430px]">
-                {/* LEFT 6 COLS: Tall Portrait-Safe Photo Gallery Frame (object-top = zero cropped faces!) */}
+              <div className="grid grid-cols-12 h-[430px] overflow-hidden">
+                {/* LEFT 6 COLS: Strict Fixed-Height Portrait-Safe Photo Frame (zero card stretching!) */}
                 <label
                   onClick={(e) => {
                     if (isLocked && remotePhotoUrl) {
@@ -1751,7 +1751,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       setGalleryOpen(true);
                     }
                   }}
-                  className="col-span-6 relative overflow-hidden border-r border-white/[0.07] bg-zinc-950 cursor-pointer group block min-h-[430px]"
+                  className="col-span-6 relative h-[430px] max-h-[430px] overflow-hidden border-r border-white/[0.08] bg-[#080c1c] cursor-pointer group block"
                 >
                   {previewUrl || remotePhotoUrl || selectedGoal?.photo_b2_key ? (
                     <AuroraImage
@@ -1759,7 +1759,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       alt="Workout proof"
                       priority
                       className="w-full h-full object-cover object-top group-hover:scale-[1.03]"
-                      containerClassName="relative w-full h-full min-h-[430px]"
+                      containerClassName="relative w-full h-[430px] max-h-[430px] overflow-hidden"
                     />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-emerald-950/35 via-zinc-950 to-zinc-950 p-6">
@@ -1807,7 +1807,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 </label>
 
                 {/* RIGHT 6 COLS: Airy Spacious Controls (Zero harsh neon fill) */}
-                <div className="col-span-6 p-7 flex flex-col justify-between gap-5">
+                <div className="col-span-6 h-[430px] p-5 lg:p-6 flex flex-col justify-between gap-3 overflow-y-auto no-scrollbar">
                   <div className="space-y-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>

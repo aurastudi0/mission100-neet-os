@@ -90,7 +90,7 @@ const FITNESS_SLOTS: SlotConfig[] = [
 function Slot2DArtwork({ category }: { category: "Gym" | "Run" | "Walking" }) {
   if (category === "Gym") {
     return (
-      <svg viewBox="0 0 120 90" className="w-24 h-18 opacity-85" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 120 90" className="w-24 h-[72px] opacity-85" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="gymGrad" x1="0" y1="0" x2="120" y2="90">
             <stop offset="0%" stopColor="#FB923C" />
@@ -108,7 +108,7 @@ function Slot2DArtwork({ category }: { category: "Gym" | "Run" | "Walking" }) {
   }
   if (category === "Run") {
     return (
-      <svg viewBox="0 0 120 90" className="w-24 h-18 opacity-85" fill="none" aria-hidden="true">
+      <svg viewBox="0 0 120 90" className="w-24 h-[72px] opacity-85" fill="none" aria-hidden="true">
         <defs>
           <linearGradient id="runGrad" x1="0" y1="0" x2="120" y2="90">
             <stop offset="0%" stopColor="#22D3EE" />
@@ -123,7 +123,7 @@ function Slot2DArtwork({ category }: { category: "Gym" | "Run" | "Walking" }) {
     );
   }
   return (
-    <svg viewBox="0 0 120 90" className="w-24 h-18 opacity-85" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 120 90" className="w-24 h-[72px] opacity-85" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="walkGrad" x1="0" y1="0" x2="120" y2="90">
           <stop offset="0%" stopColor="#34D399" />

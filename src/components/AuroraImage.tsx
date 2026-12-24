@@ -59,7 +59,6 @@ export const AuroraImage: React.FC<AuroraImageProps> = ({
           alt={alt}
           loading={priority ? "eager" : "lazy"}
           decoding="async"
-          fetchPriority={priority ? "high" : "auto"}
           onClick={onClick}
           onLoad={() => setLoadedSrc(src)}
           onError={() => setErroredSrc(src)}
