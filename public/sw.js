@@ -1,4 +1,4 @@
-const CACHE_NAME = "mission100-shell-v11.2";
+const CACHE_NAME = "mission100-shell-v12.1";
 const SHELL_ASSETS = [
   "/manifest.webmanifest",
   "/apple-touch-icon.png",

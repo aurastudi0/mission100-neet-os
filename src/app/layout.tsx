@@ -26,13 +26,13 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#09090b",
+  themeColor: "#05060c",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className="bg-[#09090B] text-zinc-50 antialiased selection:bg-[#D71921]/40">
+      <body className="bg-[#05060C] text-[#F5F5F7] antialiased selection:bg-white/20">
         {children}
       </body>
     </html>

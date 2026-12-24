@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Lock, ShieldCheck, Sparkles } from "lucide-react";
+import { Eye, EyeOff, Lock, ShieldCheck } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -37,20 +37,19 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-[100dvh] w-full flex items-center justify-center px-5 py-8 text-zinc-100">
-      <div className="ios-sheet-up aurora-glass w-full max-w-sm rounded-[32px] border border-indigo-300/20 p-6 sm:p-8 space-y-6">
-        {/* Brand Emblem */}
-        <div className="flex flex-col items-center text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-mono font-extrabold text-lg text-white shadow-xl shadow-violet-500/30">
+    <main className="min-h-[100dvh] w-full flex items-center justify-center px-5 py-8 text-[#F5F5F7]">
+      <div className="ios-sheet-up aurora-glass w-full max-w-[380px] rounded-[34px] border border-white/[0.12] p-7 sm:p-8 space-y-7">
+        {/* Minimal Apple Vault Emblem */}
+        <div className="flex flex-col items-center text-center space-y-3.5">
+          <div className="w-14 h-14 rounded-[20px] bg-white/[0.08] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_12px_32px_rgba(0,0,0,0.45)] flex items-center justify-center font-semibold tracking-tight text-lg text-white">
             M1
           </div>
           <div className="space-y-1">
-            <h1 className="font-mono font-bold text-base tracking-[0.16em] uppercase text-white">
-              MISSION 100
+            <h1 className="text-xl font-semibold tracking-[-0.025em] text-white">
+              Mission 100
             </h1>
-            <p className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[10px] text-cyan-200">
-              <ShieldCheck className="w-3.5 h-3.5 text-cyan-300" />
-              <span>PRIVATE DISCIPLINE OS</span>
+            <p className="text-xs text-white/55">
+              Private NEET 2027 Discipline OS
             </p>
           </div>
         </div>
@@ -60,7 +59,7 @@ export default function LoginPage() {
           <div className="space-y-1.5">
             <label
               htmlFor="m100-username"
-              className="block font-mono text-[10px] tracking-[0.14em] uppercase text-indigo-200/65 pl-1"
+              className="block text-[11px] font-medium text-white/55 pl-1"
             >
               Owner ID
             </label>
@@ -72,14 +71,14 @@ export default function LoginPage() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="owner"
-              className="w-full px-4 py-3 rounded-2xl bg-[#080c1e]/85 border border-white/15 text-sm text-white placeholder:text-indigo-200/35 focus:outline-none focus:border-cyan-400 transition"
+              className="w-full px-4 py-3 rounded-2xl bg-white/[0.05] border border-white/[0.11] text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-white/35 focus:bg-white/[0.07] transition"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="m100-password"
-              className="block font-mono text-[10px] tracking-[0.14em] uppercase text-indigo-200/65 pl-1"
+              className="block text-[11px] font-medium text-white/55 pl-1"
             >
               Passcode
             </label>
@@ -91,14 +90,14 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your secret passcode"
-                className="w-full pl-4 pr-11 py-3 rounded-2xl bg-[#080c1e]/85 border border-white/15 text-sm text-white placeholder:text-indigo-200/35 focus:outline-none focus:border-violet-400 transition"
+                placeholder="Enter your passcode"
+                className="w-full pl-4 pr-11 py-3 rounded-2xl bg-white/[0.05] border border-white/[0.11] text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-white/35 focus:bg-white/[0.07] transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "Hide passcode" : "Show passcode"}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-indigo-200/60 hover:text-white transition"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-white/45 hover:text-white transition"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -106,7 +105,7 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 border border-rose-400/35 font-mono text-[11px] text-rose-200 text-center">
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[#FF453A]/15 border border-[#FF453A]/35 text-xs text-[#FF8A80] text-center">
               {error}
             </div>
           )}
@@ -114,16 +113,16 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading || !password}
-            className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-rose-500 hover:brightness-110 text-white font-mono text-xs font-extrabold tracking-wider shadow-lg shadow-violet-500/30 transition active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full py-3.5 rounded-2xl bg-white hover:bg-[#E5E5EA] text-[#05060C] text-sm font-semibold tracking-[-0.01em] shadow-[0_8px_28px_rgba(255,255,255,0.14)] transition active:scale-[0.98] disabled:opacity-45 flex items-center justify-center gap-2"
           >
             <Lock className="w-4 h-4" />
-            <span>{loading ? "UNLOCKING..." : "UNLOCK VAULT"}</span>
+            <span>{loading ? "Unlocking..." : "Unlock Vault"}</span>
           </button>
         </form>
 
-        <p className="text-center font-mono text-[10px] text-indigo-200/45 flex items-center justify-center gap-1.5">
-          <Sparkles className="w-3 h-3 text-violet-300" />
-          <span>Protected by HttpOnly HMAC-SHA256 Session</span>
+        <p className="text-center text-[11px] text-white/40 flex items-center justify-center gap-1.5">
+          <ShieldCheck className="w-3.5 h-3.5 text-[#30D158]/80" />
+          <span>End-to-end private owner session</span>
         </p>
       </div>
     </main>

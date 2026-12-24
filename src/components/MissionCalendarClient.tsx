@@ -79,8 +79,8 @@ interface Props {
 
 const AUTO_SLIDE_MS = 6000;
 const MONTH_NAMES = [
-  "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
-  "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
 ];
 const SUBJECT_LIST = [
   "ALL",
@@ -815,17 +815,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {/* ===================================================================== */}
       {isPhone ? (
         <header className="flex items-center justify-between gap-3 py-0.5">
-          {/* Left: 3-Dash Hamburger Menu + Calm Date Focus */}
+          {/* Left: Apple Liquid Glass Menu + Calm Date Focus */}
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setPhoneMenuOpen(true)}
               aria-label="Open menu"
-              className="relative w-10 h-10 rounded-2xl aurora-phone-glass border border-white/[0.18] text-white flex items-center justify-center active:scale-90 transition shrink-0"
+              className="relative w-10 h-10 rounded-full aurora-phone-glass border border-white/[0.15] text-white flex items-center justify-center active:scale-90 transition shrink-0"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-4 h-4" />
               {(syncStatus === "error" || syncStatus === "offline") && (
-                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#FF453A]" />
               )}
             </button>
 
@@ -838,26 +838,26 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 <span
                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                     dateStatus === "today"
-                      ? "bg-emerald-400 shadow-[0_0_8px_#34d399]"
+                      ? "bg-[#30D158] shadow-[0_0_8px_#30D158]"
                       : dateStatus === "past"
-                      ? "bg-zinc-500"
-                      : "bg-sky-400"
+                      ? "bg-white/35"
+                      : "bg-[#64D2FF]"
                   }`}
                 />
-                <span className="font-mono text-xs font-bold tracking-[0.12em] uppercase text-white truncate">
-                  {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
+                <span className="text-sm font-semibold tracking-[-0.02em] text-white truncate tabular-nums">
+                  {dateStatus === "today" ? "Today" : selectedDate.slice(5)}
                 </span>
               </div>
-              <p className="font-mono text-[10px] text-indigo-200/55 truncate mt-0.5">
+              <p className="text-[11px] text-white/50 truncate tabular-nums">
                 {formatReadableDate(selectedDate)}
               </p>
             </button>
           </div>
 
-          {/* Right: Streak + Calendar (Zero clutter) */}
+          {/* Right: Streak + Calendar */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-amber-500/12 border border-amber-400/25 text-amber-300 font-mono text-[11px] font-bold">
-              <Flame className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+            <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FF9F0A]/12 border border-[#FF9F0A]/25 text-[#FF9F0A] text-xs font-semibold tabular-nums">
+              <Flame className="w-3.5 h-3.5 fill-[#FF9F0A] text-[#FF9F0A]" />
               <span>{streakCount}d</span>
             </div>
 
@@ -865,28 +865,28 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               type="button"
               onClick={() => setCalendarOpen(true)}
               aria-label="Open calendar"
-              className="w-10 h-10 rounded-2xl bg-white text-zinc-950 flex items-center justify-center shadow-md active:scale-90 transition"
+              className="w-10 h-10 rounded-full bg-white text-[#05060C] flex items-center justify-center shadow-md active:scale-90 transition"
             >
               <Calendar className="w-4 h-4" />
             </button>
           </div>
         </header>
       ) : (
-        <header className="aurora-glass rounded-2xl border border-indigo-300/15 px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
+        <header className="aurora-glass rounded-full border border-white/[0.11] px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-rose-500 flex items-center justify-center font-mono font-bold text-xs text-white shadow-md shadow-violet-500/30">
+            <div className="w-8 h-8 rounded-full bg-white/[0.09] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] flex items-center justify-center font-semibold text-xs text-white">
               M1
             </div>
             <div className="flex items-center gap-2.5">
-              <h1 className="font-mono font-bold text-xs tracking-[0.14em] uppercase text-white">
-                MISSION 100
+              <h1 className="font-semibold text-sm tracking-[-0.02em] text-white">
+                Mission 100
               </h1>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 font-mono text-[10px] font-semibold">
-                <Flame className="w-3 h-3 fill-amber-400 text-amber-400" />
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF9F0A]/12 border border-[#FF9F0A]/25 text-[#FF9F0A] text-[11px] font-semibold tabular-nums">
+                <Flame className="w-3 h-3 fill-[#FF9F0A] text-[#FF9F0A]" />
                 <span>{streakCount}d</span>
               </span>
-              <span className="hidden lg:inline font-mono text-[10px] text-indigo-200/45">
-                STRICT IST LOCK
+              <span className="hidden lg:inline text-[11px] text-white/35">
+                IST Lock
               </span>
             </div>
           </div>
@@ -903,41 +903,41 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               }}
               className={`relative inline-flex items-center gap-1.5 ${
                 syncBadge.label ? "px-2.5 py-1.5" : "p-2"
-              } rounded-xl border font-mono text-[11px] font-medium transition ${syncBadge.cls}`}
+              } rounded-full border text-xs font-medium transition ${syncBadge.cls}`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === "syncing" || syncStatus === "saving" ? "animate-spin" : ""}`} />
               {syncBadge.label ? (
                 <span>{syncBadge.label}</span>
               ) : (
-                <span className={`absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${syncBadge.dot}`} />
+                <span className={`absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ${syncBadge.dot}`} />
               )}
             </button>
 
-            <div className="inline-flex items-center rounded-xl bg-white/[0.04] border border-white/[0.09] p-0.5">
+            <div className="inline-flex items-center rounded-full bg-white/[0.05] border border-white/[0.09] p-0.5">
               <button
                 type="button"
                 onClick={() => goToDate(shiftDateISO(selectedDate, -1))}
                 aria-label="Previous day"
-                className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition"
+                className="p-1.5 rounded-full hover:bg-white/[0.08] text-white/60 hover:text-white transition"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => goToDate(initialTodayIST)}
-                className={`px-2.5 py-1 rounded-lg font-mono text-[11px] font-semibold transition ${
+                className={`px-3 py-1 rounded-full text-xs font-semibold tabular-nums transition ${
                   dateStatus === "today"
-                    ? "bg-white/[0.1] text-white"
-                    : "text-zinc-400 hover:text-white"
+                    ? "bg-white/[0.12] text-white"
+                    : "text-white/60 hover:text-white"
                 }`}
               >
-                {dateStatus === "today" ? "TODAY" : selectedDate.slice(5)}
+                {dateStatus === "today" ? "Today" : selectedDate.slice(5)}
               </button>
               <button
                 type="button"
                 onClick={() => goToDate(shiftDateISO(selectedDate, 1))}
                 aria-label="Next day"
-                className="p-1.5 rounded-lg hover:bg-white/[0.08] text-zinc-400 hover:text-white transition"
+                className="p-1.5 rounded-full hover:bg-white/[0.08] text-white/60 hover:text-white transition"
               >
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
@@ -946,21 +946,21 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             <button
               type="button"
               onClick={() => setGalleryOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-200 font-mono text-[11px] font-semibold transition active:scale-95"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white/85 text-xs font-medium transition active:scale-95"
             >
-              <Images className="w-3.5 h-3.5 text-zinc-400" />
+              <Images className="w-3.5 h-3.5 text-white/60" />
               <span>Proofs</span>
             </button>
 
             <button
               type="button"
               onClick={() => setConfessionOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-200 font-mono text-[11px] font-semibold transition active:scale-95"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white/85 text-xs font-medium transition active:scale-95"
             >
-              <Mic className="w-3.5 h-3.5 text-zinc-400" />
+              <Mic className="w-3.5 h-3.5 text-white/60" />
               <span>Confess</span>
               {confessionsByDate[selectedDate] && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#E51D26]" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#FF453A]" />
               )}
             </button>
 
@@ -969,7 +969,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             <button
               type="button"
               onClick={() => setCalendarOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white text-zinc-950 hover:bg-zinc-200 font-mono text-[11px] font-bold transition shadow-sm active:scale-95"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white text-[#05060C] hover:bg-[#E5E5EA] text-xs font-semibold transition shadow-sm active:scale-95"
             >
               <Calendar className="w-3.5 h-3.5" />
               <span>Calendar</span>
@@ -979,7 +979,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               type="button"
               onClick={toggleFullscreen}
               aria-label="Toggle Fullscreen"
-              className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.09] text-zinc-300 transition"
+              className="p-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.1] text-white/75 transition"
             >
               {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
@@ -990,7 +990,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               onClick={handleLogout}
               title="Lock & Sign Out"
               aria-label="Lock and Sign Out"
-              className="p-1.5 rounded-xl bg-white/[0.05] hover:bg-rose-500/20 border border-white/[0.09] hover:border-rose-400/35 text-zinc-400 hover:text-rose-200 transition disabled:opacity-40"
+              className="p-1.5 rounded-full bg-white/[0.06] hover:bg-[#FF453A]/20 border border-white/[0.1] hover:border-[#FF453A]/35 text-white/60 hover:text-[#FF8A80] transition disabled:opacity-40"
             >
               <LogOut className="w-3.5 h-3.5" />
             </button>
@@ -1206,37 +1206,37 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {!isPhone && (
       <nav
         aria-label="Day workspace tabs"
-        className="w-full max-w-[860px] mx-auto grid grid-cols-3 gap-1.5 sm:gap-2 p-1.5 rounded-2xl aurora-glass border border-indigo-300/15"
+        className="w-full max-w-[860px] mx-auto grid grid-cols-3 gap-1 p-1 rounded-full aurora-glass border border-white/[0.1]"
       >
         <button
           type="button"
           onClick={() => setActiveDayTab("schedule")}
-          className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-semibold transition-all ${
             activeDayTab === "schedule"
-              ? "bg-gradient-to-r from-cyan-500/90 via-indigo-500/90 to-violet-500/90 text-white shadow-lg shadow-indigo-500/25"
-              : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
+              ? "bg-white/[0.14] text-white border border-white/[0.16] shadow-sm"
+              : "text-white/55 hover:text-white border border-transparent"
           }`}
         >
           <Layers className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{isPhone ? "Schedule" : "Schedule & Proofs"}</span>
+          <span className="truncate">Schedule &amp; Proofs</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveDayTab("tasks")}
-          className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-semibold transition-all ${
             activeDayTab === "tasks"
-              ? "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500 text-white shadow-lg shadow-violet-500/25"
-              : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
+              ? "bg-white/[0.14] text-white border border-white/[0.16] shadow-sm"
+              : "text-white/55 hover:text-white border border-transparent"
           }`}
         >
           <ClipboardList className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{isPhone ? "Tasks" : "Tasks Vault"}</span>
+          <span className="truncate">Tasks Vault</span>
           <span
-            className={`px-1.5 py-0.5 rounded-full text-[9px] shrink-0 ${
+            className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums shrink-0 ${
               activeDayTab === "tasks"
-                ? "bg-black/25 text-white"
-                : "bg-violet-500/25 text-violet-200 border border-violet-400/30"
+                ? "bg-white/20 text-white"
+                : "bg-white/[0.08] text-white/65"
             }`}
           >
             {selectedDayTasks.length}
@@ -1246,16 +1246,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         <button
           type="button"
           onClick={() => setActiveDayTab("diary")}
-          className={`flex items-center justify-center gap-1.5 py-2 px-2 sm:px-3 rounded-xl font-mono text-[11px] sm:text-xs font-bold transition-all ${
+          className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-semibold transition-all ${
             activeDayTab === "diary"
-              ? "bg-gradient-to-r from-fuchsia-500 via-pink-500 to-rose-500 text-white shadow-lg shadow-fuchsia-500/25"
-              : "text-indigo-200/70 hover:text-white hover:bg-white/[0.06]"
+              ? "bg-white/[0.14] text-white border border-white/[0.16] shadow-sm"
+              : "text-white/55 hover:text-white border border-transparent"
           }`}
         >
           <BookHeart className="w-3.5 h-3.5 shrink-0" />
-          <span className="truncate">{isPhone ? "Diary" : "Private Diary"}</span>
+          <span className="truncate">Private Diary</span>
           {diaryByDate[selectedDate]?.body_text && (
-            <span className="w-1.5 h-1.5 rounded-full bg-fuchsia-200 shrink-0" />
+            <span className="w-1.5 h-1.5 rounded-full bg-white/80 shrink-0" />
           )}
         </button>
       </nav>
@@ -1528,7 +1528,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                           </label>
 
                           {!isLocked && (
-                            <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/40 text-violet-100 font-mono text-xs font-bold cursor-pointer transition active:scale-95 shrink-0">
+                            <label className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.14] text-white text-xs font-semibold cursor-pointer transition active:scale-95 shrink-0">
                               <Camera className="w-3.5 h-3.5 text-cyan-300" />
                               <span>{uploadingClassProofId === lec.id ? "Uploading..." : "+ Proof"}</span>
                               <input
@@ -1548,7 +1548,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             type="button"
                             disabled={isLocked}
                             onClick={() => handleToggleClassDone(lec)}
-                            className={`flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-mono text-xs font-bold transition-all active:scale-[0.98] disabled:opacity-40 ${
+                            className={`flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold transition-all active:scale-[0.98] disabled:opacity-40 ${
                               lec.isCompleted
                                 ? "bg-emerald-500/18 border border-emerald-400/50 text-emerald-200 hover:bg-emerald-500/25"
                                 : "bg-white text-zinc-950 hover:bg-zinc-200 shadow-sm"
@@ -1954,52 +1954,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </div>
       </main>
 
-      {/* BOTTOM TACTILE CARD DOCK (Airy swipe dots on Phone; Full dock on Desktop/Tablet) */}
-      {isPhone ? (
-        daySlides.length > 1 && (
-          <div className="w-full flex items-center justify-center gap-3 py-1">
-            <button
-              type="button"
-              onClick={() => stepSlide(-1)}
-              aria-label="Previous card"
-              className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/[0.09] text-zinc-300 flex items-center justify-center active:scale-90 transition"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.04] border border-white/[0.08]">
-              {daySlides.map((s, i) => {
-                const active = i === activeSlideIdx;
-                const theme =
-                  s.kind === "class"
-                    ? getSubjectTheme(s.lecture.sub_subject)
-                    : getSubjectTheme("Workout");
-                const done =
-                  s.kind === "class"
-                    ? s.lecture.isCompleted
-                    : Boolean(selectedGoal?.activity_type);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => selectSlide(i)}
-                    aria-label={theme.shortLabel}
-                    className={`h-2 rounded-full transition-all duration-300 ${active ? "w-7" : "w-2 opacity-50"}`}
-                    style={{ backgroundColor: done ? "#34d399" : theme.accent }}
-                  />
-                );
-              })}
-            </div>
-            <button
-              type="button"
-              onClick={() => stepSlide(1)}
-              aria-label="Next card"
-              className="w-8 h-8 rounded-full bg-white/[0.05] border border-white/[0.09] text-zinc-300 flex items-center justify-center active:scale-90 transition"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )
-      ) : (
+      {/* BOTTOM CARD DOCK (Desktop & Tablet only; Phone uses card story-bar + native swipe) */}
+      {isPhone ? null : (
         <footer className="aurora-glass w-full max-w-[860px] mx-auto rounded-2xl border border-indigo-300/15 px-3.5 py-2 flex items-center justify-between gap-2">
           <button
             type="button"
@@ -2159,8 +2115,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     onClick={() => setSubjectFilter(s)}
                     className={`shrink-0 px-3 py-1.5 rounded-full font-mono text-[10px] font-semibold transition active:scale-95 ${
                       subjectFilter === s
-                        ? "bg-gradient-to-r from-violet-500 via-indigo-500 to-cyan-500 text-white shadow-md shadow-indigo-500/25"
-                        : "bg-white/[0.05] border border-white/[0.08] text-indigo-200/65"
+                        ? "bg-white text-[#05060C] shadow-sm"
+                        : "bg-white/[0.05] border border-white/[0.09] text-white/60"
                     }`}
                   >
                     {s === "ALL" ? "All" : s.replace(" Chemistry", "-Chem")}
@@ -2280,7 +2236,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             </div>
           ) : (
             /* DESKTOP & TABLET CALENDAR MODAL (UNCHANGED) */
-            <div className="ios-sheet-up w-full max-w-4xl max-h-[90vh] rounded-3xl border border-white/15 bg-[#121216]/95 backdrop-blur-2xl overflow-hidden flex flex-col shadow-2xl">
+            <div className="ios-sheet-up aurora-glass w-full max-w-4xl max-h-[90vh] rounded-[32px] border border-white/[0.14] overflow-hidden flex flex-col shadow-2xl">
               <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <button
@@ -2330,8 +2286,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     onClick={() => setSubjectFilter(s)}
                     className={`shrink-0 px-2.5 py-1 rounded-full font-mono text-[11px] ${
                       subjectFilter === s
-                        ? "bg-[#D71921] text-white font-bold"
-                        : "bg-zinc-800/80 text-zinc-400 hover:text-white"
+                        ? "bg-white text-[#05060C] font-semibold"
+                        : "bg-white/[0.06] text-white/60 hover:text-white"
                     }`}
                   >
                     {s === "ALL" ? "All" : s.replace(" Chemistry", "-Chem")}
@@ -2460,14 +2416,10 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           selectedDate={selectedDate}
           dateStatus={dateStatus}
           isLocked={isLocked}
-          activeDayTab={activeDayTab}
-          tasksCount={selectedDayTasks.length}
-          hasDiaryEntry={Boolean(diaryByDate[selectedDate]?.body_text)}
           hasConfession={Boolean(confessionsByDate[selectedDate])}
           syncStatus={syncStatus}
           isStandaloneApp={isStandaloneApp}
           loggingOut={loggingOut}
-          onSelectTab={setActiveDayTab}
           onShiftDate={(delta) => goToDate(shiftDateISO(selectedDate, delta))}
           onGoToday={() => goToDate(initialTodayIST)}
           onOpenCalendar={() => setCalendarOpen(true)}
@@ -2489,15 +2441,15 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       {isPhone && (
         <nav
           aria-label="Phone bottom navigation"
-          className="fixed bottom-3 left-4 right-4 z-40 aurora-phone-glass rounded-[26px] border border-white/[0.2] px-2 py-1.5 grid grid-cols-3 gap-1.5"
+          className="fixed bottom-3 left-4 right-4 z-40 aurora-phone-glass rounded-full border border-white/[0.16] p-1.5 grid grid-cols-3 gap-1"
         >
           <button
             type="button"
             onClick={() => setActiveDayTab("schedule")}
-            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl font-mono text-[10px] font-bold transition-all active:scale-95 ${
+            className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
               activeDayTab === "schedule"
-                ? "bg-gradient-to-r from-cyan-500/90 via-indigo-500/90 to-violet-500/90 text-white shadow-md shadow-indigo-500/30"
-                : "text-indigo-200/65 hover:text-white"
+                ? "bg-white/[0.14] border border-white/[0.18] text-white shadow-sm"
+                : "text-white/50 hover:text-white border border-transparent"
             }`}
           >
             <Layers className="w-4 h-4" />
@@ -2507,20 +2459,20 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           <button
             type="button"
             onClick={() => setActiveDayTab("tasks")}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl font-mono text-[10px] font-bold transition-all active:scale-95 ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
               activeDayTab === "tasks"
-                ? "bg-gradient-to-r from-violet-500 via-indigo-500 to-blue-500 text-white shadow-md shadow-violet-500/30"
-                : "text-indigo-200/65 hover:text-white"
+                ? "bg-white/[0.14] border border-white/[0.18] text-white shadow-sm"
+                : "text-white/50 hover:text-white border border-transparent"
             }`}
           >
             <ClipboardList className="w-4 h-4" />
             <span>Tasks</span>
             {selectedDayTasks.length > 0 && (
               <span
-                className={`absolute top-1.5 right-4 px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
+                className={`absolute top-1.5 right-5 px-1.5 py-0.5 rounded-full text-[9px] font-semibold tabular-nums ${
                   activeDayTab === "tasks"
-                    ? "bg-black/30 text-white"
-                    : "bg-violet-500/35 text-violet-100"
+                    ? "bg-white text-[#05060C]"
+                    : "bg-white/[0.14] text-white/85"
                 }`}
               >
                 {selectedDayTasks.length}
@@ -2531,16 +2483,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           <button
             type="button"
             onClick={() => setActiveDayTab("diary")}
-            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-2xl font-mono text-[10px] font-bold transition-all active:scale-95 ${
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-2 rounded-full text-[11px] font-semibold transition-all active:scale-95 ${
               activeDayTab === "diary"
-                ? "bg-gradient-to-r from-fuchsia-500 via-pink-500 to-rose-500 text-white shadow-md shadow-fuchsia-500/30"
-                : "text-indigo-200/65 hover:text-white"
+                ? "bg-white/[0.14] border border-white/[0.18] text-white shadow-sm"
+                : "text-white/50 hover:text-white border border-transparent"
             }`}
           >
             <BookHeart className="w-4 h-4" />
             <span>Diary</span>
             {diaryByDate[selectedDate]?.body_text && (
-              <span className="absolute top-2 right-6 w-1.5 h-1.5 rounded-full bg-fuchsia-300" />
+              <span className="absolute top-2 right-7 w-1.5 h-1.5 rounded-full bg-white/85" />
             )}
           </button>
         </nav>

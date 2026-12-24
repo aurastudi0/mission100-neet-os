@@ -79,7 +79,6 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
     return () => window.removeEventListener("keydown", onKey);
   }, [lightboxImg]);
 
-  // Sign B2 image thumbnails cleanly with AbortController
   const imageKeys = useMemo(
     () => tasks.filter((t) => t.item_type === "image" && t.b2_key).map((t) => t.b2_key!),
     [tasks]
@@ -179,54 +178,51 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
 
   return (
     <div className="space-y-4">
-      {/* Vault Summary Strip */}
-      <div className="aurora-glass rounded-[26px] border border-indigo-400/25 bg-gradient-to-r from-indigo-500/15 via-[#101631]/90 to-cyan-500/10 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+      {/* Clean Apple Vault Header (Zero Duplicated Counter Chips) */}
+      <div className="aurora-glass rounded-[28px] border border-white/[0.11] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-base font-bold text-white tracking-tight">
-              Daily Tasks &amp; Question Vault
-            </h2>
-            <span
-              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[10px] font-bold border ${
-                dateStatus === "today"
-                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-400/35"
-                  : "bg-white/[0.06] text-indigo-200/75 border-white/15"
-              }`}
-            >
-              {dateStatus === "today" ? "● LIVE UPLOAD" : <><Lock className="w-2.5 h-2.5" /> READ-ONLY ARCHIVE</>}
-            </span>
-          </div>
-          <p className="font-mono text-[11px] text-indigo-200/65 mt-0.5">
-            {tasks.length} saved ({doneCount} done) · {pdfCount} PDF · {imgCount} Img · {textCount} Q&amp;A
+          <h2 className="text-base font-semibold text-white tracking-[-0.02em]">
+            Tasks &amp; Question Vault
+          </h2>
+          <p className="text-xs text-white/50 mt-0.5 tabular-nums">
+            {tasks.length} saved ({doneCount} done) · {pdfCount} PDF · {imgCount} Image · {textCount} Q&amp;A
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 font-mono text-[10px]">
-          <span className="px-2.5 py-1 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-200">
-            PDFs: {pdfCount}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-200">
-            Images: {imgCount}
-          </span>
-          <span className="px-2.5 py-1 rounded-xl bg-violet-500/15 border border-violet-400/30 text-violet-200">
-            Questions: {textCount}
-          </span>
-        </div>
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
+            dateStatus === "today"
+              ? "bg-[#30D158]/15 text-[#30D158] border-[#30D158]/30"
+              : "bg-white/[0.05] text-white/60 border-white/[0.1]"
+          }`}
+        >
+          {dateStatus === "today" ? (
+            <>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" />
+              <span>Live Today</span>
+            </>
+          ) : (
+            <>
+              <Lock className="w-3 h-3" />
+              <span>Read-only Archive</span>
+            </>
+          )}
+        </span>
       </div>
 
       {/* Composer (Today Only — Strict IST Lock) */}
       {!isLocked && (
         <form
           onSubmit={handleSubmit}
-          className="aurora-glass rounded-[26px] border border-white/[0.12] p-4 sm:p-5 space-y-3.5"
+          className="aurora-glass rounded-[28px] border border-white/[0.11] p-4 sm:p-5 space-y-3.5"
         >
-          {/* 3-Type Switcher */}
-          <div className="grid grid-cols-3 gap-2">
+          {/* Apple Segmented Control */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
             {(
               [
-                { id: "text", label: "Text / Question", icon: <MessageSquareText className="w-4 h-4" />, active: "from-violet-500 to-indigo-500 border-violet-300/50" },
-                { id: "pdf", label: "PDF File", icon: <FileText className="w-4 h-4" />, active: "from-rose-500 to-orange-500 border-rose-300/50" },
-                { id: "image", label: "Image / Notes", icon: <ImageIcon className="w-4 h-4" />, active: "from-cyan-500 to-blue-500 border-cyan-300/50" },
+                { id: "text", label: "Question", icon: <MessageSquareText className="w-3.5 h-3.5" /> },
+                { id: "pdf", label: "PDF File", icon: <FileText className="w-3.5 h-3.5" /> },
+                { id: "image", label: "Image", icon: <ImageIcon className="w-3.5 h-3.5" /> },
               ] as const
             ).map((tab) => {
               const active = mode === tab.id;
@@ -238,10 +234,10 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                     setMode(tab.id);
                     setSelectedFile(null);
                   }}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border font-mono text-[11px] font-bold transition ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition ${
                     active
-                      ? `bg-gradient-to-r ${tab.active} text-white shadow-lg`
-                      : "bg-white/[0.04] border-white/10 text-indigo-200/75 hover:bg-white/[0.08]"
+                      ? "bg-white/[0.14] text-white border border-white/[0.16] shadow-sm"
+                      : "text-white/55 hover:text-white border border-transparent"
                   }`}
                 >
                   {tab.icon}
@@ -259,20 +255,20 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
               onChange={(e) => setTitle(e.target.value)}
               placeholder={
                 mode === "pdf"
-                  ? "PDF Title (e.g. Kinematics 45 PYQ Sheet)"
+                  ? "PDF title (e.g. Kinematics 45 PYQ Sheet)"
                   : mode === "image"
-                  ? "Image Title (e.g. Organic Mechanism Chart)"
-                  : "Question / Task Title (e.g. Rotational Inertia Q14)"
+                  ? "Image title (e.g. Organic Mechanism Chart)"
+                  : "Question or task title..."
               }
-              className="sm:col-span-2 px-3.5 py-2.5 rounded-xl bg-[#090d20]/85 border border-white/15 text-sm text-white placeholder:text-indigo-200/40 focus:outline-none focus:border-cyan-400"
+              className="sm:col-span-2 px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-white/30"
             />
             <select
               value={subjectTag}
               onChange={(e) => setSubjectTag(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl bg-[#090d20]/85 border border-white/15 text-sm text-white focus:outline-none focus:border-cyan-400"
+              className="px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] text-sm text-white focus:outline-none focus:border-white/30"
             >
               {SUBJECT_TAGS.map((tag) => (
-                <option key={tag} value={tag} className="bg-[#0b1024]">
+                <option key={tag} value={tag} className="bg-[#0B0D18]">
                   {tag}
                 </option>
               ))}
@@ -285,14 +281,14 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
             onChange={(e) => setContentText(e.target.value)}
             placeholder={
               mode === "text"
-                ? "এখানে পুরো প্রশ্ন, সূত্র বা আজকের টাস্কের নোট লিখে রাখো যেন ভবিষ্যতে এই তারিখে এসে সব দেখতে পাও..."
-                : "Optional notes / page numbers / mistakes to remember..."
+                ? "এখানে পুরো প্রশ্ন, সূত্র বা আজকের টাস্কের নোট লিখে রাখো..."
+                : "Optional notes, page numbers, or mistakes to remember..."
             }
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[#090d20]/85 border border-white/15 text-sm text-white placeholder:text-indigo-200/40 focus:outline-none focus:border-violet-400 resize-none"
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-white/30 resize-none"
           />
 
           {(mode === "pdf" || mode === "image") && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-cyan-400/35 bg-cyan-500/[0.06] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-white/[0.16] bg-white/[0.025] px-3.5 py-2.5">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -300,13 +296,13 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                 className="hidden"
                 onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
               />
-              <div className="text-xs text-indigo-100/85 truncate">
+              <div className="text-xs text-white/75 truncate">
                 {selectedFile ? (
                   <span>
                     Selected: <strong>{selectedFile.name}</strong> ({formatKB(selectedFile.size)})
                   </span>
                 ) : (
-                  <span className="text-indigo-200/60">
+                  <span className="text-white/45">
                     {mode === "pdf" ? "Choose a PDF file (max 15 MB)" : "Choose an image (auto HD WebP)"}
                   </span>
                 )}
@@ -314,7 +310,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white text-white hover:text-slate-950 font-mono text-[11px] font-bold transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.1] hover:bg-white text-white hover:text-[#05060C] text-xs font-semibold transition"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{selectedFile ? "Change File" : `Pick ${mode.toUpperCase()}`}</span>
@@ -326,10 +322,10 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
             <button
               type="submit"
               disabled={submitting || !title.trim()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-500 via-violet-500 to-fuchsia-500 hover:brightness-110 text-white font-mono text-xs font-bold shadow-lg shadow-indigo-500/25 transition active:scale-95 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-45"
             >
               <Plus className="w-4 h-4" />
-              <span>{submitting ? "SAVING TO VAULT..." : "SAVE TO TODAY'S VAULT"}</span>
+              <span>{submitting ? "Saving..." : "Save to Vault"}</span>
             </button>
           </div>
         </form>
@@ -337,55 +333,40 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
 
       {/* Saved Tasks Grid */}
       {tasks.length === 0 ? (
-        <div className="aurora-glass rounded-[26px] border border-white/10 p-10 text-center space-y-2">
-          <p className="text-sm font-medium text-indigo-100/85">
+        <div className="aurora-glass rounded-[28px] border border-white/[0.1] p-10 text-center space-y-1.5">
+          <p className="text-sm font-medium text-white/75">
             {isLocked
               ? "এই তারিখে কোনো PDF, ছবি বা টেক্সট প্রশ্ন সেভ করা হয়নি।"
               : "আজকের প্রথম টাস্ক (PDF, প্রশ্ন বা ছবির নোট) উপরের ফর্ম থেকে সেভ করো।"}
           </p>
-          <p className="font-mono text-[11px] text-indigo-300/50">
-            Everything saved here stays permanently archived by date for future revision.
+          <p className="text-xs text-white/40">
+            Everything saved here stays permanently archived by date.
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {tasks.map((task) => {
-            const typeTheme =
+            const typeMeta =
               task.item_type === "pdf"
-                ? {
-                    border: "border-rose-400/30",
-                    bg: "from-rose-500/15 via-[#0f142b]/90 to-orange-500/5",
-                    badge: "bg-rose-500/20 text-rose-200 border-rose-400/35",
-                    label: "PDF",
-                  }
+                ? { badge: "bg-[#FF453A]/15 text-[#FF8A80] border-[#FF453A]/25", label: "PDF" }
                 : task.item_type === "image"
-                ? {
-                    border: "border-cyan-400/30",
-                    bg: "from-cyan-500/15 via-[#0f142b]/90 to-blue-500/5",
-                    badge: "bg-cyan-500/20 text-cyan-200 border-cyan-400/35",
-                    label: "IMAGE",
-                  }
-                : {
-                    border: "border-violet-400/30",
-                    bg: "from-violet-500/15 via-[#0f142b]/90 to-indigo-500/5",
-                    badge: "bg-violet-500/20 text-violet-200 border-violet-400/35",
-                    label: "QUESTION",
-                  };
+                ? { badge: "bg-[#64D2FF]/15 text-[#64D2FF] border-[#64D2FF]/25", label: "Image" }
+                : { badge: "bg-indigo-400/15 text-indigo-200 border-indigo-400/25", label: "Question" };
 
             const imgUrl = task.item_type === "image" && task.b2_key ? signedUrls[task.b2_key] : null;
 
             return (
               <article
                 key={task.id}
-                className={`aurora-card-2d rounded-[24px] border ${typeTheme.border} bg-gradient-to-br ${typeTheme.bg} p-4 flex flex-col justify-between gap-3`}
+                className="aurora-glass aurora-card-2d rounded-[24px] border border-white/[0.1] p-4 flex flex-col justify-between gap-3"
               >
                 <div className="space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className={`px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold ${typeTheme.badge}`}>
-                        {typeTheme.label}
+                      <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-medium ${typeMeta.badge}`}>
+                        {typeMeta.label}
                       </span>
-                      <span className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 font-mono text-[10px] text-indigo-200/80">
+                      <span className="px-2.5 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.09] text-[11px] text-white/70">
                         {task.subject_tag}
                       </span>
                     </div>
@@ -395,14 +376,14 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                         type="button"
                         disabled={isLocked}
                         onClick={() => onToggleDone(task.id, selectedDate, !task.is_done)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-mono text-[10px] font-bold border transition ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
                           task.is_done
-                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
-                            : "bg-white/[0.05] text-indigo-200/70 border-white/15 hover:bg-white/10"
+                            ? "bg-[#30D158]/18 text-[#30D158] border-[#30D158]/35"
+                            : "bg-white/[0.05] text-white/65 border-white/[0.12] hover:bg-white/[0.1]"
                         } disabled:cursor-default`}
                       >
                         <Check className="w-3 h-3" />
-                        <span>{task.is_done ? "DONE" : "TODO"}</span>
+                        <span>{task.is_done ? "Done" : "To-do"}</span>
                       </button>
 
                       {!isLocked && (
@@ -414,7 +395,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                             else onNotify(r.error || "Delete failed");
                           }}
                           aria-label="Delete task"
-                          className="p-1.5 rounded-full bg-rose-500/15 hover:bg-rose-500 text-rose-300 hover:text-white transition"
+                          className="p-1.5 rounded-full bg-white/[0.05] hover:bg-[#FF453A] text-white/50 hover:text-white transition"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -424,20 +405,20 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
 
                   <h4
                     className={`text-sm font-semibold leading-snug ${
-                      task.is_done ? "line-through text-indigo-200/50" : "text-white"
+                      task.is_done ? "line-through text-white/40" : "text-white"
                     }`}
                   >
                     {task.title}
                   </h4>
 
                   {task.content_text && (
-                    <p className="text-xs text-indigo-100/75 whitespace-pre-wrap leading-relaxed bg-[#080c1c]/65 rounded-xl p-3 border border-white/[0.07]">
+                    <p className="text-xs text-white/75 whitespace-pre-wrap leading-relaxed bg-white/[0.03] rounded-2xl p-3 border border-white/[0.07]">
                       {task.content_text}
                     </p>
                   )}
 
                   {task.item_type === "image" && task.b2_key && (
-                    <div className="rounded-xl overflow-hidden border border-white/10 bg-black/50 h-48">
+                    <div className="rounded-2xl overflow-hidden border border-white/[0.1] bg-black/50 h-48">
                       <AuroraImage
                         src={imgUrl}
                         alt={task.title}
@@ -450,18 +431,18 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                 </div>
 
                 {task.b2_key && (
-                  <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] text-indigo-200/55 truncate">
+                  <div className="pt-2.5 border-t border-white/[0.07] flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-white/45 truncate tabular-nums">
                       {task.file_name || "Attachment"}
                       {task.file_size_bytes ? ` · ${formatKB(task.file_size_bytes)}` : ""}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleOpenAsset(task.b2_key!)}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-white/10 hover:bg-white text-white hover:text-slate-950 font-mono text-[10px] font-bold transition shrink-0"
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white/[0.1] hover:bg-white text-white hover:text-[#05060C] text-[11px] font-semibold transition shrink-0"
                     >
                       <ExternalLink className="w-3 h-3" />
-                      <span>{task.item_type === "pdf" ? "Open PDF" : "Open Full"}</span>
+                      <span>{task.item_type === "pdf" ? "Open PDF" : "Open"}</span>
                     </button>
                   </div>
                 )}
@@ -477,13 +458,13 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
           className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4"
           onClick={(e) => e.target === e.currentTarget && setLightboxImg(null)}
         >
-          <div className="ios-sheet-up max-w-3xl w-full rounded-[28px] overflow-hidden border border-white/15 bg-[#0b1024]">
-            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-              <span className="font-mono text-xs font-bold text-white truncate">{lightboxImg.title}</span>
+          <div className="ios-sheet-up aurora-glass max-w-3xl w-full rounded-[28px] overflow-hidden border border-white/[0.14]">
+            <div className="px-4 py-3 border-b border-white/[0.08] flex items-center justify-between">
+              <span className="text-xs font-semibold text-white truncate">{lightboxImg.title}</span>
               <button
                 type="button"
                 onClick={() => setLightboxImg(null)}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-rose-500 text-white flex items-center justify-center transition"
+                className="w-8 h-8 rounded-full bg-white/[0.1] hover:bg-white/[0.18] text-white flex items-center justify-center transition"
               >
                 <X className="w-4 h-4" />
               </button>
