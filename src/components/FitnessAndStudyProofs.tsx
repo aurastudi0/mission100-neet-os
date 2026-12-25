@@ -577,6 +577,28 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
                 </div>
               );
             })}
+            {!isLocked && studyProofs.length < 4 && (
+              <button
+                type="button"
+                disabled={Boolean(studyUploadProgress)}
+                onClick={() => studyInputRef.current?.click()}
+                className={`group rounded-2xl border border-dashed border-white/[0.14] hover:border-white/[0.28] bg-white/[0.02] hover:bg-white/[0.045] transition flex flex-col items-center justify-center gap-1.5 p-4 text-center active:scale-[0.985] disabled:opacity-50 ${
+                  studyProofs.length === 1
+                    ? "sm:col-span-2 lg:col-span-3 min-h-[120px]"
+                    : "aspect-[4/3]"
+                }`}
+              >
+                <span className="w-9 h-9 rounded-full bg-white/[0.06] group-hover:bg-white/[0.12] border border-white/[0.1] flex items-center justify-center text-white/75 transition">
+                  <Plus className="w-4 h-4" />
+                </span>
+                <span className="text-[11.5px] font-medium text-white/65 group-hover:text-white/90">
+                  {studyUploadProgress ? `Uploading ${studyUploadProgress}...` : "Add Notes, NCERT or PYQ Proof"}
+                </span>
+                <span className="text-[10px] text-white/35">
+                  Tap to attach · Auto-compressed
+                </span>
+              </button>
+            )}
           </div>
         )}
       </section>

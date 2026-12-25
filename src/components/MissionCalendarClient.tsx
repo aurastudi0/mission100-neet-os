@@ -1203,7 +1203,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   return (
     <div
       ref={stageContainerRef}
-      className={`min-h-[100dvh] w-full flex flex-col justify-between text-zinc-100 transition-all ${
+      className={`relative min-h-[100dvh] w-full flex flex-col justify-between text-zinc-100 transition-all ${
         isPhone
           ? "px-4 pt-3 pb-24 gap-4"
           : viewportMode === "tablet"
@@ -1211,6 +1211,29 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           : "px-8 py-3.5 gap-3 max-w-[1360px] mx-auto"
       }`}
     >
+      {/* APPLE VISIONOS LIVING MIDNIGHT AURORA + MICRO-STARFIELD BACKDROP (Thermal-Reactive, GPU-Safe) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none select-none fixed inset-0 -z-10 overflow-hidden"
+      >
+        <div className="aurora-starfield-grid absolute inset-0 opacity-90" />
+        <div
+          className="aurora-orb-a absolute -top-28 -left-24 w-[480px] h-[480px] sm:w-[680px] sm:h-[680px] rounded-full blur-3xl transition-all duration-1000"
+          style={{ background: thermalTheme.ambientOrbA }}
+        />
+        <div
+          className="aurora-orb-b absolute -bottom-28 -right-24 w-[460px] h-[460px] sm:w-[660px] sm:h-[660px] rounded-full blur-3xl transition-all duration-1000"
+          style={{ background: thermalTheme.ambientOrbB }}
+        />
+        <div
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[540px] h-[320px] rounded-full blur-3xl opacity-40"
+          style={{
+            background:
+              "radial-gradient(ellipse, rgba(99,102,241,0.12) 0%, rgba(15,23,42,0) 70%)",
+          }}
+        />
+      </div>
+
       {/* ===================================================================== */}
       {/* TOP BAR: Calm Monochrome Frosted Glass (Apple / Dieter Rams restraint) */}
       {/* ===================================================================== */}
@@ -2005,8 +2028,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                     </div>
 
                     {/* RIGHT 6 COLS: Airy Editorial Details & Controls */}
-                    <div className="col-span-6 p-7 flex flex-col justify-between gap-6">
-                      <div className="space-y-3">
+                    <div className="col-span-6 relative p-7 flex flex-col justify-between gap-4 overflow-hidden">
+                      <div
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute -top-20 -right-20 w-56 h-56 rounded-full blur-3xl bg-gradient-to-br ${theme.glow} opacity-25`}
+                      />
+                      <div className="relative z-10 space-y-3">
                         <p className="font-mono text-[10px] tracking-[0.2em] uppercase text-zinc-500">
                           {lec.mode} · {lec.faculty}
                         </p>
@@ -2014,10 +2041,32 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                           {lec.chapter}
                         </h3>
                         {lec.topic && (
-                          <p className={`text-sm text-zinc-400 leading-relaxed ${isExpanded ? "" : "line-clamp-4"}`}>
+                          <p className={`text-sm text-zinc-400 leading-relaxed ${isExpanded ? "" : "line-clamp-3"}`}>
                             {lec.topic}
                           </p>
                         )}
+                      </div>
+
+                      {/* Calm Frosted Study Focus Strip (fills editorial void without altering 420px card layout) */}
+                      <div className="relative z-10 rounded-2xl bg-white/[0.025] border border-white/[0.06] px-3.5 py-2.5 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-white/[0.06] font-mono text-[10px] text-zinc-300">
+                            {lec.time || "Recorded 1.5x"}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-md bg-white/[0.05] font-mono text-[10px] text-zinc-400">
+                            {lec.isCustom ? "Custom Block" : `Lecture ${lec.lecture_no}`}
+                          </span>
+                          {lec.priority_tier && lec.priority_tier !== "live" && (
+                            <span className="px-2 py-0.5 rounded-md bg-amber-500/12 border border-amber-400/25 font-mono text-[9.5px] uppercase text-amber-300">
+                              {lec.priority_tier.replace("_", " ")}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-white/45 truncate">
+                          {lec.isCompleted
+                            ? "✓ Completed & synced · Ready for R0 Night Recall"
+                            : "Watch at 1.5x · Keep 2:00 PM window protected for Test"}
+                        </p>
                       </div>
 
                       <div className="space-y-3 pt-4 border-t border-white/[0.07]">
