@@ -42,7 +42,8 @@ import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
-import { BacklogClearSection, BacklogLectureView } from "@/components/BacklogClearSection";
+import { BacklogClearSection, BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
+import { DailyMiniTestCard, SavedMiniTestScore } from "@/components/DailyMiniTestCard";
 import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
 import { AuroraImage } from "@/components/AuroraImage";
@@ -387,6 +388,114 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     [isLocked, initialTodayIST, saveClassOverride, notify]
   );
 
+  const overdueBacklog = useMemo<BacklogLectureView[]>(
+    () =>
+      allBacklogLectures.filter(
+        (l) => !l.isCompleted && l.date < selectedDate
+      ),
+    [allBacklogLectures, selectedDate]
+  );
+
+  const revisionItems = useMemo<RevisionItemView[]>(() => {
+    const items: RevisionItemView[] = [];
+    const seen = new Set<string>();
+    const addFromDate = (targetDate: string, tag: "R0" | "R3" | "R7") => {
+      const dayLecs = lecturesByDate.get(targetDate) ?? [];
+      for (const l of dayLecs) {
+        const key = `${tag}:${l.sub_subject}:${l.chapter}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const slug = `${l.sub_subject}-${l.chapter}`.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 42);
+        const revId = `REV-${selectedDate}-${tag}-${slug}`;
+        items.push({
+          id: revId,
+          tag,
+          sub_subject: l.sub_subject,
+          chapter: l.chapter,
+          isRevised: Boolean(overridesById[revId]?.is_completed),
+        });
+      }
+    };
+    addFromDate(selectedDate, "R0");
+    addFromDate(shiftDateISO(selectedDate, -3), "R3");
+    addFromDate(shiftDateISO(selectedDate, -7), "R7");
+    return items.slice(0, 10);
+  }, [lecturesByDate, selectedDate, overridesById]);
+
+  const savedMiniTestScore = useMemo<SavedMiniTestScore | null>(() => {
+    const rec = overridesById[`MINITEST-${selectedDate}`];
+    if (!rec?.custom_chapter) return null;
+    try {
+      const parsed = JSON.parse(rec.custom_chapter) as Partial<SavedMiniTestScore>;
+      if (typeof parsed.score !== "number" || typeof parsed.maxMarks !== "number") return null;
+      return {
+        correct: parsed.correct ?? 0,
+        wrong: parsed.wrong ?? 0,
+        skipped: parsed.skipped ?? 0,
+        score: parsed.score,
+        maxMarks: parsed.maxMarks,
+        accuracy: parsed.accuracy ?? 0,
+        totalQuestions: parsed.totalQuestions ?? 45,
+      };
+    } catch {
+      return null;
+    }
+  }, [overridesById, selectedDate]);
+
+  const testSyllabusChapters = useMemo<string[]>(() => {
+    const set = new Set<string>();
+    for (const c of selectedDayClasses) set.add(c.chapter);
+    for (const r of revisionItems) set.add(r.chapter);
+    return Array.from(set);
+  }, [selectedDayClasses, revisionItems]);
+
+  const handleSaveMiniTestScore = useCallback(
+    async (payload: SavedMiniTestScore) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই টেস্ট স্কোর সেভ করা যাবে");
+        return;
+      }
+      const res = await saveClassOverride({
+        lectureId: `MINITEST-${selectedDate}`,
+        scheduleDate: initialTodayIST,
+        customStart24: "14:00",
+        isCompleted: true,
+        isCustomBlock: false,
+        customSubSubject: payload.totalQuestions === 180 ? "Full OMR 180Q" : "Mini-NEET 45Q",
+        customChapter: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        notify(`2:00 PM Test Saved: ${payload.score}/${payload.maxMarks} (${payload.accuracy}%)`);
+      } else {
+        notify(res.error || "Could not save test score");
+      }
+    },
+    [isLocked, selectedDate, initialTodayIST, saveClassOverride, notify]
+  );
+
+  const handleToggleRevision = useCallback(
+    async (item: RevisionItemView) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই Revision মার্ক করা যাবে");
+        return;
+      }
+      const nextRev = !item.isRevised;
+      const res = await saveClassOverride({
+        lectureId: item.id,
+        scheduleDate: initialTodayIST,
+        customStart24: "21:00",
+        isCompleted: nextRev,
+        isCustomBlock: false,
+      });
+      if (res.ok) {
+        notify(nextRev ? `Revised (${item.tag}): ${item.chapter}` : `Revision pending: ${item.chapter}`);
+      } else {
+        notify(res.error || "Could not save revision");
+      }
+    },
+    [isLocked, initialTodayIST, saveClassOverride, notify]
+  );
+
   const handleBulkCompleteChapter = useCallback(
     async (chapterLectures: BacklogLectureView[], markDone: boolean) => {
       if (isLocked) {
@@ -396,15 +505,21 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       const targets = chapterLectures.filter((l) => l.isCompleted !== markDone);
       if (targets.length === 0) return;
       let okCount = 0;
-      for (const lec of targets) {
-        const res = await saveClassOverride({
-          lectureId: lec.id,
-          scheduleDate: initialTodayIST,
-          customStart24: lec.start_24,
-          isCompleted: markDone,
-          isCustomBlock: false,
-        });
-        if (res.ok) okCount += 1;
+      const CHUNK = 4;
+      for (let i = 0; i < targets.length; i += CHUNK) {
+        const batch = targets.slice(i, i + CHUNK);
+        const results = await Promise.all(
+          batch.map((lec) =>
+            saveClassOverride({
+              lectureId: lec.id,
+              scheduleDate: initialTodayIST,
+              customStart24: lec.start_24,
+              isCompleted: markDone,
+              isCustomBlock: false,
+            })
+          )
+        );
+        okCount += results.filter((r) => r.ok).length;
       }
       if (okCount > 0) {
         const chName = chapterLectures[0]?.chapter || "Chapter";
@@ -980,7 +1095,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             </div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-semibold text-sm tracking-[-0.02em] text-white">
-                Mission 100
+                Yakeen 3.0
               </h1>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF9F0A]/12 border border-[#FF9F0A]/25 text-[#FF9F0A] text-[11px] font-semibold tabular-nums">
                 <Flame className="w-3 h-3 fill-[#FF9F0A] text-[#FF9F0A]" />
@@ -2209,9 +2324,21 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         isLocked={isLocked}
         isPhone={isPhone}
         todayBacklog={selectedDayBacklog}
+        overdueBacklog={overdueBacklog}
         allBacklog={allBacklogLectures}
+        revisionItems={revisionItems}
         onToggleBacklog={handleToggleBacklog}
         onBulkCompleteChapter={handleBulkCompleteChapter}
+        onToggleRevision={handleToggleRevision}
+      />
+
+      {/* 2:00 PM DAILY 45Q SMART MINI-NEET TEST (SUNDAY: 180Q FULL OMR) */}
+      <DailyMiniTestCard
+        selectedDate={selectedDate}
+        isLocked={isLocked}
+        syllabusChapters={testSyllabusChapters}
+        savedScore={savedMiniTestScore}
+        onSaveScore={handleSaveMiniTestScore}
       />
 
       {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}

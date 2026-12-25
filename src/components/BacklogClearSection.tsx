@@ -10,6 +10,7 @@ import {
   Flame,
   Layers,
   Lock,
+  RotateCcw,
   Sparkles,
   X,
 } from "lucide-react";
@@ -32,15 +33,26 @@ export interface BacklogLectureView {
   isCompleted: boolean;
 }
 
+export interface RevisionItemView {
+  id: string;
+  tag: "R0" | "R3" | "R7";
+  sub_subject: string;
+  chapter: string;
+  isRevised: boolean;
+}
+
 interface BacklogClearSectionProps {
   selectedDate: string;
   initialTodayIST: string;
   isLocked: boolean;
   isPhone: boolean;
   todayBacklog: BacklogLectureView[];
+  overdueBacklog: BacklogLectureView[];
   allBacklog: BacklogLectureView[];
+  revisionItems: RevisionItemView[];
   onToggleBacklog: (lecture: BacklogLectureView) => Promise<void>;
   onBulkCompleteChapter: (lectures: BacklogLectureView[], markDone: boolean) => Promise<void>;
+  onToggleRevision: (item: RevisionItemView) => Promise<void>;
 }
 
 const TIER_META: Record<
@@ -103,11 +115,15 @@ export function BacklogClearSection({
   isLocked,
   isPhone,
   todayBacklog,
+  overdueBacklog,
   allBacklog,
+  revisionItems,
   onToggleBacklog,
   onBulkCompleteChapter,
+  onToggleRevision,
 }: BacklogClearSectionProps) {
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [showAllOverdue, setShowAllOverdue] = useState(false);
   const [tierFilter, setTierFilter] = useState<"all" | BacklogTier>("all");
   const [subjectFilter, setSubjectFilter] = useState<string>("ALL");
   const [expandedChapterKey, setExpandedChapterKey] = useState<string | null>(null);
@@ -126,6 +142,12 @@ export function BacklogClearSection({
     () => todayBacklog.filter((l) => l.isCompleted).length,
     [todayBacklog]
   );
+
+  const isSunday = useMemo(() => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    if (!y || !m || !d) return false;
+    return new Date(Date.UTC(y, m - 1, d)).getUTCDay() === 0;
+  }, [selectedDate]);
 
   const chapterGroups = useMemo<ChapterGroup[]>(() => {
     const map = new Map<string, ChapterGroup>();
@@ -169,6 +191,11 @@ export function BacklogClearSection({
   }, [chapterGroups]);
 
   const isTodaySelected = selectedDate === initialTodayIST;
+  const visibleOverdue = showAllOverdue ? overdueBacklog : overdueBacklog.slice(0, 2);
+  const revisedCount = useMemo(
+    () => revisionItems.filter((r) => r.isRevised).length,
+    [revisionItems]
+  );
 
   const handleToggleOne = async (lec: BacklogLectureView) => {
     if (isLocked || busyId) return;
@@ -191,26 +218,41 @@ export function BacklogClearSection({
     }
   };
 
+  const handleToggleRev = async (item: RevisionItemView) => {
+    if (isLocked || busyId) return;
+    setBusyId(item.id);
+    try {
+      await onToggleRevision(item);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   if (totalBacklogCount === 0) return null;
 
   return (
     <>
-      <section className="w-full max-w-[860px] mx-auto pt-2 pb-1">
+      <section className="w-full max-w-[860px] mx-auto pt-2 pb-1 space-y-2.5">
+        {/* 1. AUTO-SCHEDULED BACKLOG CLEAR + DYNAMIC CARRY-OVER */}
         <div className="aurora-glass rounded-[26px] border border-white/[0.09] p-3.5 sm:p-4">
-          {/* Ultra-Minimal Apple Header Strip */}
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-400/25 flex items-center justify-center shrink-0">
                 <Flame className="w-3.5 h-3.5 text-amber-300" />
               </span>
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-[13px] font-semibold text-white tracking-tight truncate">
                     Backlog Clear
                   </h3>
                   {todayBacklog.length > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-white/[0.07] text-[10px] font-mono text-zinc-300">
                       {todayDoneCount}/{todayBacklog.length} today
+                    </span>
+                  )}
+                  {isTodaySelected && overdueBacklog.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/30 text-[10px] font-mono text-rose-300">
+                      +{overdueBacklog.length} carry-over
                     </span>
                   )}
                 </div>
@@ -237,6 +279,68 @@ export function BacklogClearSection({
               style={{ width: `${Math.max(overallPct, totalBacklogDone > 0 ? 2 : 0)}%` }}
             />
           </div>
+
+          {isSunday && (
+            <div className="mb-2.5 px-3 py-1.5 rounded-xl bg-indigo-500/10 border border-indigo-400/25 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-indigo-200 font-medium">
+                Sunday 2:00 PM – 5:20 PM · Weekly NEET OMR Mock Test + Error Log Protected
+              </span>
+              <span className="text-[9.5px] font-mono text-indigo-300 uppercase shrink-0">OMR</span>
+            </div>
+          )}
+
+          {/* Dynamic Carry-Over (Missed past backlog auto-surfaced on Today) */}
+          {isTodaySelected && visibleOverdue.length > 0 && (
+            <div className="mb-2.5 space-y-1.5">
+              {visibleOverdue.map((lec) => {
+                const theme = getSubjectTheme(lec.sub_subject);
+                const isBusy = busyId === lec.id;
+                return (
+                  <div
+                    key={lec.id}
+                    className="rounded-2xl border border-rose-400/25 bg-rose-500/[0.06] px-3 py-2 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span className="px-1.5 py-0.5 rounded-md bg-rose-500/20 border border-rose-400/30 text-[8.5px] font-mono font-semibold text-rose-200">
+                          CARRY-OVER
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded-md bg-white/[0.07] text-[9.5px] font-mono text-zinc-200">
+                          {theme.shortLabel}
+                        </span>
+                        <span className="text-[9.5px] font-mono text-zinc-400">
+                          from {formatShortOrigDate(lec.date)}
+                        </span>
+                      </div>
+                      <p className="text-[12px] font-semibold text-white truncate">
+                        {lec.chapter} · L{lec.lecture_no}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isLocked || isBusy}
+                      onClick={() => handleToggleOne(lec)}
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition active:scale-95"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isBusy ? "..." : "Clear"}</span>
+                    </button>
+                  </div>
+                );
+              })}
+              {overdueBacklog.length > 2 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllOverdue((v) => !v)}
+                  className="text-[10.5px] font-mono text-rose-300/90 hover:text-rose-200 px-1"
+                >
+                  {showAllOverdue
+                    ? "Show fewer carry-overs"
+                    : `+ Show ${overdueBacklog.length - 2} more carry-over lectures`}
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Today's Auto-Scheduled Backlog Cards */}
           {todayBacklog.length === 0 ? (
@@ -334,6 +438,61 @@ export function BacklogClearSection({
             </div>
           )}
         </div>
+
+        {/* 2. BUILT-IN DAILY SPACED REVISION TRACKER (R0 Night Recall · R3 · R7) */}
+        {revisionItems.length > 0 && (
+          <div className="aurora-glass rounded-[24px] border border-white/[0.08] px-3.5 py-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-6 rounded-lg bg-cyan-500/15 border border-cyan-400/25 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-3 h-3 text-cyan-300" />
+                </span>
+                <h4 className="text-[12.5px] font-semibold text-white tracking-tight">
+                  Daily Active Revision
+                </h4>
+                <span className="px-2 py-0.5 rounded-full bg-white/[0.06] text-[10px] font-mono text-zinc-300">
+                  {revisedCount}/{revisionItems.length}
+                </span>
+              </div>
+              <span className="text-[10px] font-mono text-zinc-500">
+                R0 · R3 · R7 Recall
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {revisionItems.map((item) => {
+                const isBusy = busyId === item.id;
+                const tagColors =
+                  item.tag === "R0"
+                    ? "text-cyan-300 bg-cyan-500/15 border-cyan-400/25"
+                    : item.tag === "R3"
+                    ? "text-violet-300 bg-violet-500/15 border-violet-400/25"
+                    : "text-amber-300 bg-amber-500/15 border-amber-400/25";
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={isLocked || isBusy}
+                    onClick={() => handleToggleRev(item)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] transition active:scale-95 ${
+                      item.isRevised
+                        ? "bg-emerald-500/15 border-emerald-400/30 text-emerald-200 line-through opacity-80"
+                        : isLocked
+                        ? "bg-white/[0.03] border-white/[0.06] text-zinc-500 cursor-not-allowed"
+                        : "bg-white/[0.04] hover:bg-white/[0.09] border-white/[0.09] text-zinc-100"
+                    }`}
+                  >
+                    <span className={`px-1 py-0.2 rounded text-[9px] font-mono font-bold border ${tagColors}`}>
+                      {item.tag}
+                    </span>
+                    <span className="truncate max-w-[175px]">{item.chapter}</span>
+                    {item.isRevised && <Check className="w-3 h-3 text-emerald-300 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       {/* LIQUID FROSTED GLASS BACKLOG VAULT MODAL (ALL 48 CHAPTERS · 324 LECTURES) */}
@@ -359,7 +518,6 @@ export function BacklogClearSection({
               </div>
             )}
 
-            {/* Modal Header */}
             <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -382,7 +540,6 @@ export function BacklogClearSection({
               </button>
             </div>
 
-            {/* Tier & Subject Filters */}
             <div className="px-4 sm:px-5 py-2.5 border-b border-white/[0.06] space-y-2">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 <button
@@ -440,7 +597,6 @@ export function BacklogClearSection({
               )}
             </div>
 
-            {/* Chapter Accordion List */}
             <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-3 space-y-2">
               {filteredChapters.map((group) => {
                 const isExpanded = expandedChapterKey === group.key;

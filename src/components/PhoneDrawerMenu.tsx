@@ -114,7 +114,7 @@ export function PhoneDrawerMenu({
               </div>
               <div>
                 <h2 className="text-sm font-semibold tracking-[-0.02em] text-white">
-                  Mission 100
+                  Yakeen 3.0
                 </h2>
                 <div className="flex items-center gap-1.5 mt-0.5 text-[11px]">
                   <span className="inline-flex items-center gap-1 font-medium text-[#FF9F0A] tabular-nums">
@@ -189,7 +189,7 @@ export function PhoneDrawerMenu({
                   <span className="w-7 h-7 rounded-lg bg-white/[0.08] flex items-center justify-center text-white/85">
                     <Calendar className="w-4 h-4" />
                   </span>
-                  <span className="text-sm font-medium">88-Day Calendar</span>
+                  <span className="text-sm font-medium">112-Day Calendar</span>
                 </span>
                 <ChevronRight className="w-4 h-4 text-white/30" />
               </button>
