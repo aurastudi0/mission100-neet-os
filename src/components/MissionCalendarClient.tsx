@@ -42,8 +42,9 @@ import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
-import { BacklogClearSection, BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
-import { DailyMiniTestCard, SavedMiniTestScore } from "@/components/DailyMiniTestCard";
+import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
+import type { SavedMiniTestScore } from "@/components/DailyMiniTestCard";
+import { SmartFocusHub } from "@/components/SmartFocusHub";
 import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
 import { AuroraImage } from "@/components/AuroraImage";
@@ -2317,28 +2318,23 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </footer>
       )}
 
-      {/* YAKEEN 3.0 AUTO-SCHEDULED BACKLOG CLEAR CARDS + 48-CHAPTER VAULT */}
-      <BacklogClearSection
+      {/* ZERO-OVERLOAD APPLE SMART FOCUS DOCK (Backlog · 2 PM Test · Revision Lazy Sheets) */}
+      <SmartFocusHub
         selectedDate={selectedDate}
         initialTodayIST={initialTodayIST}
+        nowMinutesIST={nowMinutesIST}
         isLocked={isLocked}
         isPhone={isPhone}
         todayBacklog={selectedDayBacklog}
         overdueBacklog={overdueBacklog}
         allBacklog={allBacklogLectures}
         revisionItems={revisionItems}
+        testSyllabusChapters={testSyllabusChapters}
+        savedTestScore={savedMiniTestScore}
         onToggleBacklog={handleToggleBacklog}
         onBulkCompleteChapter={handleBulkCompleteChapter}
         onToggleRevision={handleToggleRevision}
-      />
-
-      {/* 2:00 PM DAILY 45Q SMART MINI-NEET TEST (SUNDAY: 180Q FULL OMR) */}
-      <DailyMiniTestCard
-        selectedDate={selectedDate}
-        isLocked={isLocked}
-        syllabusChapters={testSyllabusChapters}
-        savedScore={savedMiniTestScore}
-        onSaveScore={handleSaveMiniTestScore}
+        onSaveTestScore={handleSaveMiniTestScore}
       />
 
       {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}
