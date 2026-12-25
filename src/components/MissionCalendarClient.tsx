@@ -1161,117 +1161,43 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </section>
       )}
 
-      {/* APPLE TOP SLIDE-DOWN STUDY BLOCK SHEET (Today Only — Smooth Animated Overlay) */}
+      {/* INLINE ADD BLOCK FORM (Today Only — works on both Phone & Desktop) */}
       {showAddForm && !isLocked && (
-        <div
-          className="ios-fade-in fixed inset-0 z-50 flex items-start justify-center bg-black/55 backdrop-blur-md sm:px-4 sm:pt-8"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Add Study Block"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowAddForm(false);
-          }}
+        <form
+          onSubmit={handleAddCustomClass}
+          className="w-full max-w-[860px] mx-auto p-3 rounded-2xl bg-[#141419]/95 border border-white/[0.12] grid grid-cols-2 sm:grid-cols-4 gap-2"
         >
-          <form
-            onSubmit={handleAddCustomClass}
-            className="ios-sheet-down aurora-phone-glass w-full sm:max-w-[520px] rounded-b-[34px] sm:rounded-[34px] border-b sm:border border-white/[0.16] p-6 sm:p-7 space-y-5 shadow-[0_32px_90px_rgba(0,0,0,0.8)]"
+          <select
+            value={newSub}
+            onChange={(e) => setNewSub(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs font-mono"
           >
-            {/* Sheet Header */}
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-semibold tracking-[-0.02em] text-white">
-                  Add Study Block
-                </h3>
-                <p className="text-xs text-white/50 mt-0.5 tabular-nums">
-                  Today · {formatReadableDate(selectedDate)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddForm(false)}
-                aria-label="Close study block sheet"
-                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.12] text-white/80 flex items-center justify-center active:scale-90 transition"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* 1-Tap Apple Subject Pills */}
-            <div className="space-y-2">
-              <span className="block text-[11px] font-medium text-white/50 pl-0.5">
-                Subject
-              </span>
-              <div className="flex flex-wrap gap-2">
-                {CUSTOM_SUBJECTS.map((s) => {
-                  const active = newSub === s;
-                  const shortName = s.replace(" Chemistry", " Chem");
-                  return (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setNewSub(s)}
-                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition active:scale-95 ${
-                        active
-                          ? "bg-white text-[#05060C] border-white shadow-sm"
-                          : "bg-white/[0.05] text-white/70 border-white/[0.1] hover:bg-white/[0.1] hover:text-white"
-                      }`}
-                    >
-                      {shortName}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Spacious Time & Chapter Inputs */}
-            <div className="space-y-3.5">
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-medium text-white/50 pl-0.5">
-                  Start Time (IST)
-                </label>
-                <div className="flex items-center gap-2.5 px-4 py-3.5 rounded-2xl bg-white/[0.05] border border-white/[0.12] focus-within:border-white/35 transition">
-                  <Clock className="w-4 h-4 text-white/55 shrink-0" />
-                  <input
-                    type="time"
-                    value={newTime}
-                    onChange={(e) => setNewTime(e.target.value)}
-                    className="w-full bg-transparent text-sm font-semibold text-white tabular-nums focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="block text-[11px] font-medium text-white/50 pl-0.5">
-                  Chapter or Study Goal
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  placeholder="e.g. Electrostatics PYQs · 50 Qs"
-                  value={newChapter}
-                  onChange={(e) => setNewChapter(e.target.value)}
-                  required
-                  className="w-full px-4 py-3.5 rounded-2xl bg-white/[0.05] border border-white/[0.12] text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-white/35 focus:bg-white/[0.07] transition"
-                />
-              </div>
-            </div>
-
-            {/* Primary Pure White CTA */}
-            <button
-              type="submit"
-              disabled={savingCustom || !newChapter.trim()}
-              className="w-full py-4 rounded-2xl bg-white hover:bg-[#E5E5EA] text-[#05060C] text-sm font-semibold tracking-[-0.01em] shadow-[0_10px_30px_rgba(255,255,255,0.14)] disabled:opacity-40 transition active:scale-[0.98] flex items-center justify-center gap-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{savingCustom ? "Saving Block..." : "Add to Today"}</span>
-            </button>
-
-            {/* Subtle iOS Pull Handle */}
-            <div className="flex justify-center pt-0.5 sm:hidden">
-              <span className="w-10 h-1 rounded-full bg-white/20" />
-            </div>
-          </form>
-        </div>
+            {CUSTOM_SUBJECTS.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <input
+            type="time"
+            value={newTime}
+            onChange={(e) => setNewTime(e.target.value)}
+            className="px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs font-mono"
+          />
+          <input
+            type="text"
+            placeholder="Chapter / Study Block..."
+            value={newChapter}
+            onChange={(e) => setNewChapter(e.target.value)}
+            required
+            className="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={savingCustom}
+            className="col-span-2 sm:col-span-1 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-mono text-xs font-bold disabled:opacity-40 transition"
+          >
+            {savingCustom ? "Saving..." : "+ Add Today"}
+          </button>
+        </form>
       )}
 
       {/* ===================================================================== */}
@@ -1354,7 +1280,6 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             selectedDate={selectedDate}
             dateStatus={dateStatus}
             entry={diaryByDate[selectedDate]}
-            onShiftDate={(delta) => goToDate(shiftDateISO(selectedDate, delta))}
             onSaveDiary={saveDiary}
             onNotify={notify}
           />

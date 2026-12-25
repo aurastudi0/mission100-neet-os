@@ -45,6 +45,7 @@ interface FitnessAndStudyProofsProps {
 interface SlotConfig {
   category: "Gym" | "Run" | "Walking";
   label: string;
+  subtitle: string;
   tint: string;
   badgeCls: string;
   icon: React.ReactNode;
@@ -54,6 +55,7 @@ const FITNESS_SLOTS: SlotConfig[] = [
   {
     category: "Gym",
     label: "Gym",
+    subtitle: "Strength",
     tint: "from-orange-500/[0.11] via-transparent to-transparent",
     badgeCls: "bg-black/55 text-[#FFB340] border-white/15",
     icon: <Dumbbell className="w-3.5 h-3.5" />,
@@ -61,6 +63,7 @@ const FITNESS_SLOTS: SlotConfig[] = [
   {
     category: "Run",
     label: "Run",
+    subtitle: "Cardio",
     tint: "from-sky-500/[0.11] via-transparent to-transparent",
     badgeCls: "bg-black/55 text-[#64D2FF] border-white/15",
     icon: <Flame className="w-3.5 h-3.5" />,
@@ -68,6 +71,7 @@ const FITNESS_SLOTS: SlotConfig[] = [
   {
     category: "Walking",
     label: "Walking",
+    subtitle: "Steps",
     tint: "from-emerald-500/[0.11] via-transparent to-transparent",
     badgeCls: "bg-black/55 text-[#30D158] border-white/15",
     icon: <Footprints className="w-3.5 h-3.5" />,
@@ -157,6 +161,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
   }, []);
 
   const [studyUploadProgress, setStudyUploadProgress] = useState<string | null>(null);
+  const [studyCaption, setStudyCaption] = useState("");
   const [lightbox, setLightbox] = useState<{ url: string; label: string; caption?: string | null } | null>(null);
 
   const slotInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
@@ -164,6 +169,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
   const requestedKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    setStudyCaption("");
     setLightbox(null);
   }, [selectedDate]);
 
@@ -297,6 +303,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
           dateISO: selectedDate,
           category: "Study",
           file: compressed.file,
+          caption: studyCaption.trim() || undefined,
         });
         if (res.ok) uploaded += 1;
         else onNotify(res.error || "Study photo upload failed");
@@ -307,6 +314,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
 
     setStudyUploadProgress(null);
     if (uploaded > 0) {
+      setStudyCaption("");
       onNotify(`✓ ${uploaded} Study Proof${uploaded > 1 ? "s" : ""} Synced`);
     }
   };
@@ -317,9 +325,9 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
 
   return (
     <div className="aurora-glass rounded-[30px] border border-white/[0.11] overflow-hidden divide-y divide-white/[0.08]">
-      {/* 1. CLEAN APPLE PHOTO WIDGETS FOR FITNESS PROOFS (Zero Bulky Footer Bars) */}
+      {/* 1. UNIFIED 3-SLOT FITNESS PROOFS */}
       <section className="p-4 sm:p-5 space-y-3.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white/[0.07] border border-white/[0.11] text-white/90">
               <Camera className="w-4 h-4" />
@@ -328,17 +336,17 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
               <h3 className="text-sm font-semibold text-white tracking-[-0.015em]">
                 Daily Proofs
               </h3>
-              <p className="text-[11px] text-white/45 tabular-nums">
+              <p className="text-[11px] text-white/50 tabular-nums">
                 Fitness {filledFitnessCount}/3 · Study {studyProofs.length}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {isLocked && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[10px] font-medium text-white/55">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-medium text-white/60">
                 <Lock className="w-3 h-3" />
-                {dateStatus === "past" ? "Locked" : "Future"}
+                {dateStatus === "past" ? "Read-only" : "Locked"}
               </span>
             )}
             <button
@@ -352,7 +360,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+        <div className={`grid gap-2.5 ${isPhone ? "grid-cols-3" : "grid-cols-3 gap-3"}`}>
           {FITNESS_SLOTS.map((slot) => {
             const proof = fitnessSlotMap[slot.category];
             const url = localPreviewBySlot[slot.category] || (proof?.key ? signedUrls[proof.key] : null);
@@ -361,9 +369,7 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
             return (
               <div
                 key={slot.category}
-                className={`aurora-card-2d relative overflow-hidden rounded-[22px] border border-white/[0.1] hover:border-white/[0.2] bg-gradient-to-b ${slot.tint} bg-[#090B14]/75 ${
-                  isPhone ? "h-36" : "h-48"
-                }`}
+                className={`aurora-card-2d relative overflow-hidden rounded-[22px] border border-white/[0.1] hover:border-white/[0.18] bg-gradient-to-b ${slot.tint} bg-[#090B14]/70 flex flex-col`}
               >
                 {!isLocked && (
                   <input
@@ -381,99 +387,107 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
                   />
                 )}
 
-                {url || proof?.key ? (
-                  <>
-                    <AuroraImage
-                      src={url}
-                      alt={`${slot.label} proof`}
-                      priority
-                      onClick={
-                        url
-                          ? () =>
-                              setLightbox({
-                                url,
-                                label: `${slot.label} · ${selectedDate}`,
-                                caption: proof?.caption,
-                              })
-                          : undefined
-                      }
-                      className="w-full h-full object-cover object-top cursor-pointer"
-                      containerClassName="relative w-full h-full"
-                    />
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/70 to-transparent" />
-
-                    {/* Top-Right Zoom Icon */}
-                    {url && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setLightbox({
-                            url,
-                            label: `${slot.label} · ${selectedDate}`,
-                            caption: proof?.caption,
-                          })
-                        }
-                        aria-label={`Zoom ${slot.label} photo`}
-                        className="absolute top-2 right-2 z-10 w-6 h-6 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-white hover:text-[#05060C] transition"
-                      >
-                        <ZoomIn className="w-3 h-3" />
-                      </button>
-                    )}
-
-                    {/* Floating Minimal Swap / Delete Micro-Controls (Today only) */}
-                    {!isLocked && (
-                      <div className="absolute bottom-2 right-2 z-10 flex items-center gap-1">
+                {/* Compact Photo Stage */}
+                <div
+                  className={`relative w-full ${
+                    isPhone ? "h-32" : "h-44"
+                  } bg-[#070912]/80 flex items-center justify-center overflow-hidden`}
+                >
+                  {url || proof?.key ? (
+                    <>
+                      <AuroraImage
+                        src={url}
+                        alt={`${slot.label} proof`}
+                        priority
+                        className="w-full h-full object-cover object-top"
+                        containerClassName="relative w-full h-full"
+                      />
+                      {url && (
                         <button
                           type="button"
-                          disabled={isUploading}
-                          onClick={() => slotInputRefs.current[slot.category]?.click()}
-                          aria-label={`Replace ${slot.label} photo`}
-                          className="w-7 h-7 rounded-full bg-black/60 hover:bg-white backdrop-blur-md border border-white/20 text-white hover:text-[#05060C] flex items-center justify-center transition active:scale-90"
+                          onClick={() =>
+                            setLightbox({
+                              url,
+                              label: `${slot.label} · ${selectedDate}`,
+                              caption: proof?.caption,
+                            })
+                          }
+                          aria-label={`Zoom ${slot.label} photo`}
+                          className="absolute top-2 right-2 z-10 w-7 h-7 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-white flex items-center justify-center hover:bg-white hover:text-[#05060C] transition"
                         >
-                          <Upload className="w-3 h-3" />
+                          <ZoomIn className="w-3.5 h-3.5" />
                         </button>
-                        {proof?.id && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const r = await onDeleteProof(proof.id!, selectedDate);
-                              if (r.ok) onNotify(`${slot.label} photo removed`);
-                              else onNotify(r.error || "Delete failed");
-                            }}
-                            aria-label={`Remove ${slot.label} photo`}
-                            className="w-7 h-7 rounded-full bg-black/60 hover:bg-[#FF453A] backdrop-blur-md border border-white/20 text-[#FF8A80] hover:text-white flex items-center justify-center transition active:scale-90"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={isLocked || isUploading}
-                    onClick={() => !isLocked && slotInputRefs.current[slot.category]?.click()}
-                    className="w-full h-full flex flex-col items-center justify-center gap-1 p-2 text-center active:scale-95 transition disabled:cursor-default"
-                  >
-                    <Slot2DArtwork category={slot.category} />
-                    <span className="text-[10px] font-medium text-white/45">
-                      {isUploading ? "Uploading..." : isLocked ? "Empty" : "+ Tap"}
-                    </span>
-                  </button>
-                )}
+                      )}
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isLocked || isUploading}
+                      onClick={() => !isLocked && slotInputRefs.current[slot.category]?.click()}
+                      className="w-full h-full flex flex-col items-center justify-center gap-1 p-2 text-center disabled:cursor-default"
+                    >
+                      <Slot2DArtwork category={slot.category} />
+                      {!isPhone && (
+                        <span className="text-[11px] text-white/45">
+                          {isLocked ? "No photo" : `Add ${slot.label}`}
+                        </span>
+                      )}
+                    </button>
+                  )}
 
-                {/* Top-Left Category Pill */}
-                <div className="pointer-events-none absolute top-2 left-2 flex items-center gap-1">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border backdrop-blur-md text-[10px] font-semibold ${slot.badgeCls}`}
-                  >
-                    {!isPhone && slot.icon}
-                    <span>{slot.label}</span>
-                  </span>
-                  {proof && (
-                    <span className="w-4 h-4 rounded-full bg-[#30D158] text-[#05060C] flex items-center justify-center shadow">
-                      <Check className="w-2.5 h-2.5 stroke-[3]" />
+                  {/* Top-Left Category Pill */}
+                  <div className="absolute top-2 left-2 flex items-center gap-1">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border backdrop-blur-md text-[10px] font-semibold ${slot.badgeCls}`}
+                    >
+                      {!isPhone && slot.icon}
+                      <span>{slot.label}</span>
+                    </span>
+                    {proof && (
+                      <span className="w-4 h-4 rounded-full bg-[#30D158] text-[#05060C] flex items-center justify-center shadow">
+                        <Check className="w-2.5 h-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Bottom Action Strip */}
+                <div className="px-2.5 py-2 bg-white/[0.025] border-t border-white/[0.07] flex items-center justify-between gap-1.5">
+                  {!isPhone && (
+                    <span className="text-[11px] text-white/50 truncate">
+                      {slot.subtitle}
+                    </span>
+                  )}
+
+                  {!isLocked ? (
+                    <div className={`flex items-center gap-1 ${isPhone ? "w-full justify-between" : "shrink-0"}`}>
+                      <button
+                        type="button"
+                        disabled={isUploading}
+                        onClick={() => slotInputRefs.current[slot.category]?.click()}
+                        className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.1] hover:bg-white text-white hover:text-[#05060C] text-[10px] font-semibold transition disabled:opacity-50"
+                      >
+                        <Upload className="w-3 h-3" />
+                        <span>{isUploading ? "..." : proof ? "Swap" : "Add"}</span>
+                      </button>
+                      {proof?.id && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const r = await onDeleteProof(proof.id!, selectedDate);
+                            if (r.ok) onNotify(`${slot.label} photo removed`);
+                            else onNotify(r.error || "Delete failed");
+                          }}
+                          aria-label={`Remove ${slot.label} photo`}
+                          className="p-1 rounded-full bg-[#FF453A]/15 hover:bg-[#FF453A] text-[#FF6961] hover:text-white transition"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="text-[10px] text-white/40 font-medium">
+                      {proof ? "Verified" : "Empty"}
                     </span>
                   )}
                 </div>
@@ -483,29 +497,32 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
         </div>
       </section>
 
-      {/* 2. COMPACT STUDY PROOF BAR (Zero Empty Box & Zero Caption Clutter) */}
-      <section className="px-4 sm:px-5 py-3.5 space-y-3 bg-white/[0.015]">
-        <div className="flex items-center justify-between gap-2">
+      {/* 2. STUDY MULTI-PHOTO WALL (MERGED INTO SAME BENTO CONTAINER) */}
+      <section className="p-4 sm:p-5 space-y-3.5 bg-white/[0.015]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white/[0.07] border border-white/[0.11] text-white/90">
               <BookOpen className="w-4 h-4" />
             </span>
             <div>
               <h3 className="text-sm font-semibold text-white tracking-[-0.015em]">
-                Study Proofs
+                Study Proof Wall
               </h3>
-              <p className="text-[11px] text-white/45 tabular-nums">
-                {studyProofs.length === 0
-                  ? isLocked
-                    ? "No photos saved"
-                    : "Notes, NCERT & PYQ shots"
-                  : `${studyProofs.length} ${studyProofs.length === 1 ? "photo" : "photos"} saved`}
+              <p className="text-[11px] text-white/50 tabular-nums">
+                {studyProofs.length} {studyProofs.length === 1 ? "photo" : "photos"} · Notes, NCERT &amp; PYQ shots
               </p>
             </div>
           </div>
 
           {!isLocked && (
-            <>
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
+              <input
+                type="text"
+                value={studyCaption}
+                onChange={(e) => setStudyCaption(e.target.value)}
+                placeholder="Caption (e.g. Electrostatics PYQs)"
+                className="flex-1 sm:flex-none sm:w-48 px-3.5 py-1.5 rounded-full bg-white/[0.05] border border-white/[0.11] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/30"
+              />
               <input
                 ref={studyInputRef}
                 type="file"
@@ -522,19 +539,32 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
                 type="button"
                 disabled={Boolean(studyUploadProgress)}
                 onClick={() => studyInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-50 shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>
-                  {studyUploadProgress ? `${studyUploadProgress}` : "Add"}
+                  {studyUploadProgress ? `Uploading ${studyUploadProgress}` : "Add Photos"}
                 </span>
               </button>
-            </>
+            </div>
           )}
         </div>
 
-        {studyProofs.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+        {studyProofs.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] py-6 px-4 text-center space-y-1">
+            <p className="text-xs font-medium text-white/65">
+              {isLocked
+                ? "No study proof photos were uploaded on this day."
+                : "পড়াশোনা শেষ হলে নোটস, সলভ করা পেজ বা ডেস্কের ছবি এখানে আপলোড করো।"}
+            </p>
+            {!isLocked && (
+              <p className="text-[11px] text-white/35">
+                Auto HD WebP compression · Multi-select supported
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {studyProofs.map((item, idx) => {
               const url = signedUrls[item.b2_key];
               return (
@@ -560,20 +590,25 @@ export const FitnessAndStudyProofs: React.FC<FitnessAndStudyProofsProps> = ({
                       containerClassName="relative w-full h-full"
                     />
                   </div>
-                  {!isLocked && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const r = await onDeleteProof(item.id, selectedDate);
-                        if (r.ok) onNotify("Study photo removed");
-                        else onNotify(r.error || "Delete failed");
-                      }}
-                      aria-label="Delete study photo"
-                      className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/60 hover:bg-[#FF453A] backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
-                  )}
+                  <div className="px-2.5 py-2 flex items-center justify-between gap-1.5 bg-white/[0.03] border-t border-white/[0.06]">
+                    <span className="text-[11px] text-white/80 truncate">
+                      {item.caption || `Study Shot #${idx + 1}`}
+                    </span>
+                    {!isLocked && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const r = await onDeleteProof(item.id, selectedDate);
+                          if (r.ok) onNotify("Study photo removed");
+                          else onNotify(r.error || "Delete failed");
+                        }}
+                        aria-label="Delete study photo"
+                        className="p-1 rounded-full text-white/45 hover:bg-[#FF453A] hover:text-white transition shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}

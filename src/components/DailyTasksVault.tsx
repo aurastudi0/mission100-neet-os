@@ -7,6 +7,7 @@ import {
   FileText,
   Image as ImageIcon,
   Lock,
+  MessageSquareText,
   Plus,
   Trash2,
   Upload,
@@ -48,23 +49,22 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
 }) => {
   const isLocked = dateStatus !== "today";
 
-  const [mode, setMode] = useState<"pdf" | "image">("pdf");
+  const [mode, setMode] = useState<TaskItemType>("text");
   const [title, setTitle] = useState("");
+  const [contentText, setContentText] = useState("");
   const [subjectTag, setSubjectTag] = useState("Physics");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [fallbackSignedUrls, setFallbackSignedUrls] = useState<Record<string, string>>({});
-  const signedUrls = useMemo(
-    () => ({ ...fallbackSignedUrls, ...preSignedUrls }),
-    [fallbackSignedUrls, preSignedUrls]
-  );
+  const signedUrls = useMemo(() => ({ ...fallbackSignedUrls, ...preSignedUrls }), [fallbackSignedUrls, preSignedUrls]);
   const [lightboxImg, setLightboxImg] = useState<{ url: string; title: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const requestedKeysRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     setTitle("");
+    setContentText("");
     setSelectedFile(null);
     setLightboxImg(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -132,19 +132,16 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLocked) return;
-    if (!selectedFile) {
+    if (isLocked || !title.trim()) return;
+    if ((mode === "pdf" || mode === "image") && !selectedFile) {
       onNotify(`Please choose a ${mode.toUpperCase()} file first`);
       return;
     }
 
-    const finalTitle =
-      title.trim() || selectedFile.name.replace(/\.[^/.]+$/, "").slice(0, 120);
-
     setSubmitting(true);
     try {
       let uploadFile = selectedFile;
-      if (mode === "image") {
+      if (mode === "image" && selectedFile) {
         const compressed = await compressWorkoutImage(selectedFile, 1400, 0.8);
         uploadFile = compressed.file;
       }
@@ -152,19 +149,20 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
       const res = await onCreateTask({
         dateISO: selectedDate,
         itemType: mode,
-        title: finalTitle,
-        contentText: "",
+        title: title.trim(),
+        contentText: contentText.trim(),
         subjectTag,
         file: uploadFile,
       });
 
       if (res.ok) {
         setTitle("");
+        setContentText("");
         setSelectedFile(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
-        onNotify("✓ Saved to Tasks Vault");
+        onNotify("✓ Task saved to Daily Vault");
       } else {
-        onNotify(res.error || "Failed to save file");
+        onNotify(res.error || "Failed to save task");
       }
     } catch (err) {
       onNotify((err as Error).message || "Upload failed");
@@ -174,42 +172,57 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
   };
 
   const doneCount = tasks.filter((t) => t.is_done).length;
+  const pdfCount = tasks.filter((t) => t.item_type === "pdf").length;
+  const imgCount = tasks.filter((t) => t.item_type === "image").length;
+  const textCount = tasks.filter((t) => t.item_type === "text").length;
 
   return (
     <div className="space-y-4">
-      {/* Ultra-Minimal Inline Title Strip (No Separate Heavy Header Card) */}
-      <div className="px-1 flex items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2">
+      {/* Clean Apple Vault Header (Zero Duplicated Counter Chips) */}
+      <div className="aurora-glass rounded-[28px] border border-white/[0.11] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
           <h2 className="text-base font-semibold text-white tracking-[-0.02em]">
-            Tasks Vault
+            Tasks &amp; Question Vault
           </h2>
-          {tasks.length > 0 && (
-            <span className="text-xs text-white/45 tabular-nums">
-              {doneCount}/{tasks.length}
-            </span>
-          )}
+          <p className="text-xs text-white/50 mt-0.5 tabular-nums">
+            {tasks.length} saved ({doneCount} done) · {pdfCount} PDF · {imgCount} Image · {textCount} Q&amp;A
+          </p>
         </div>
 
-        {isLocked && (
-          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/[0.05] border border-white/[0.09] text-[11px] font-medium text-white/55">
-            <Lock className="w-3 h-3" />
-            <span>Read-only</span>
-          </span>
-        )}
+        <span
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
+            dateStatus === "today"
+              ? "bg-[#30D158]/15 text-[#30D158] border-[#30D158]/30"
+              : "bg-white/[0.05] text-white/60 border-white/[0.1]"
+          }`}
+        >
+          {dateStatus === "today" ? (
+            <>
+              <span className="w-1.5 h-1.5 rounded-full bg-[#30D158]" />
+              <span>Live Today</span>
+            </>
+          ) : (
+            <>
+              <Lock className="w-3 h-3" />
+              <span>Read-only Archive</span>
+            </>
+          )}
+        </span>
       </div>
 
-      {/* Zero-Typing Fast Uploader (Progressive Disclosure: Label + Save appear only after picking a file) */}
+      {/* Composer (Today Only — Strict IST Lock) */}
       {!isLocked && (
         <form
           onSubmit={handleSubmit}
           className="aurora-glass rounded-[28px] border border-white/[0.11] p-4 sm:p-5 space-y-3.5"
         >
-          {/* 2-Segment Apple Control: PDF Sheet | Photo / Notes */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
+          {/* Apple Segmented Control */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white/[0.05] border border-white/[0.08]">
             {(
               [
-                { id: "pdf", label: "PDF Sheet", icon: <FileText className="w-3.5 h-3.5" /> },
-                { id: "image", label: "Photo / Notes", icon: <ImageIcon className="w-3.5 h-3.5" /> },
+                { id: "text", label: "Question", icon: <MessageSquareText className="w-3.5 h-3.5" /> },
+                { id: "pdf", label: "PDF File", icon: <FileText className="w-3.5 h-3.5" /> },
+                { id: "image", label: "Image", icon: <ImageIcon className="w-3.5 h-3.5" /> },
               ] as const
             ).map((tab) => {
               const active = mode === tab.id;
@@ -220,117 +233,116 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                   onClick={() => {
                     setMode(tab.id);
                     setSelectedFile(null);
-                    setTitle("");
-                    if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
-                  className={`flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl text-xs font-semibold transition ${
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-semibold transition ${
                     active
                       ? "bg-white/[0.14] text-white border border-white/[0.16] shadow-sm"
                       : "text-white/55 hover:text-white border border-transparent"
                   }`}
                 >
                   {tab.icon}
-                  <span>{tab.label}</span>
+                  <span className="truncate">{tab.label}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* 1-Tap Subject Pills */}
-          <div className="flex flex-wrap gap-1.5">
-            {SUBJECT_TAGS.map((tag) => {
-              const active = subjectTag === tag;
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => setSubjectTag(tag)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium border transition active:scale-95 ${
-                    active
-                      ? "bg-white text-[#05060C] border-white"
-                      : "bg-white/[0.04] text-white/65 border-white/[0.09] hover:text-white"
-                  }`}
-                >
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tap-to-Pick File Dropzone */}
-          <div
-            onClick={() => fileInputRef.current?.click()}
-            className="cursor-pointer rounded-2xl border border-dashed border-white/[0.18] hover:border-white/35 bg-white/[0.03] hover:bg-white/[0.05] px-4 py-7 text-center space-y-2 transition active:scale-[0.99]"
-          >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <input
-              ref={fileInputRef}
-              type="file"
-              accept={mode === "pdf" ? "application/pdf,.pdf" : "image/*"}
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0] ?? null;
-                setSelectedFile(file);
-                if (file) {
-                  setTitle(file.name.replace(/\.[^/.]+$/, "").slice(0, 80));
-                }
-              }}
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                mode === "pdf"
+                  ? "PDF title (e.g. Kinematics 45 PYQ Sheet)"
+                  : mode === "image"
+                  ? "Image title (e.g. Organic Mechanism Chart)"
+                  : "Question or task title..."
+              }
+              className="sm:col-span-2 px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-white/30"
             />
-            <div className="w-11 h-11 mx-auto rounded-2xl bg-white/[0.08] border border-white/[0.12] flex items-center justify-center text-white/85">
-              <Upload className="w-4 h-4" />
-            </div>
-            {selectedFile ? (
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-white truncate px-2">
-                  {selectedFile.name}
-                </p>
-                <p className="text-[11px] text-[#30D158] tabular-nums">
-                  Ready · {formatKB(selectedFile.size)}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-0.5">
-                <p className="text-sm font-medium text-white/90">
-                  {mode === "pdf" ? "Tap to upload PDF sheet" : "Tap to upload photo or notes"}
-                </p>
-                <p className="text-[11px] text-white/40">
-                  {mode === "pdf" ? "Max 15 MB · Cloud archive" : "Auto HD WebP compression"}
-                </p>
-              </div>
-            )}
+            <select
+              value={subjectTag}
+              onChange={(e) => setSubjectTag(e.target.value)}
+              className="px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] text-sm text-white focus:outline-none focus:border-white/30"
+            >
+              {SUBJECT_TAGS.map((tag) => (
+                <option key={tag} value={tag} className="bg-[#0B0D18]">
+                  {tag}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {/* Progressive Disclosure: Show Label + Save ONLY after a file is picked */}
-          {selectedFile && (
-            <div className="ios-tab-pop flex items-center gap-2 pt-0.5">
+          <textarea
+            rows={mode === "text" ? 3 : 2}
+            value={contentText}
+            onChange={(e) => setContentText(e.target.value)}
+            placeholder={
+              mode === "text"
+                ? "এখানে পুরো প্রশ্ন, সূত্র বা আজকের টাস্কের নোট লিখে রাখো..."
+                : "Optional notes, page numbers, or mistakes to remember..."
+            }
+            className="w-full px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/[0.1] text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-white/30 resize-none"
+          />
+
+          {(mode === "pdf" || mode === "image") && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-white/[0.16] bg-white/[0.025] px-3.5 py-2.5">
               <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Short label..."
-                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-full bg-white/[0.05] border border-white/[0.12] text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/30"
+                ref={fileInputRef}
+                type="file"
+                accept={mode === "pdf" ? "application/pdf,.pdf" : "image/*"}
+                className="hidden"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
               />
+              <div className="text-xs text-white/75 truncate">
+                {selectedFile ? (
+                  <span>
+                    Selected: <strong>{selectedFile.name}</strong> ({formatKB(selectedFile.size)})
+                  </span>
+                ) : (
+                  <span className="text-white/45">
+                    {mode === "pdf" ? "Choose a PDF file (max 15 MB)" : "Choose an image (auto HD WebP)"}
+                  </span>
+                )}
+              </div>
               <button
-                type="submit"
-                disabled={submitting}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-40 shrink-0"
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.1] hover:bg-white text-white hover:text-[#05060C] text-xs font-semibold transition"
               >
-                <Plus className="w-4 h-4" />
-                <span>{submitting ? "Saving..." : "Save"}</span>
+                <Upload className="w-3.5 h-3.5" />
+                <span>{selectedFile ? "Change File" : `Pick ${mode.toUpperCase()}`}</span>
               </button>
             </div>
           )}
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={submitting || !title.trim()}
+              className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-white hover:bg-[#E5E5EA] text-[#05060C] text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-45"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{submitting ? "Saving..." : "Save to Vault"}</span>
+            </button>
+          </div>
         </form>
       )}
 
-      {/* Saved Files Grid (Hidden Empty Box on Today — Only shown when Locked & Empty) */}
+      {/* Saved Tasks Grid */}
       {tasks.length === 0 ? (
-        isLocked ? (
-          <div className="aurora-glass rounded-[28px] border border-white/[0.1] p-8 text-center">
-            <p className="text-xs font-medium text-white/55">
-              এই তারিখে কোনো PDF বা ছবি সেভ করা হয়নি।
-            </p>
-          </div>
-        ) : null
+        <div className="aurora-glass rounded-[28px] border border-white/[0.1] p-10 text-center space-y-1.5">
+          <p className="text-sm font-medium text-white/75">
+            {isLocked
+              ? "এই তারিখে কোনো PDF, ছবি বা টেক্সট প্রশ্ন সেভ করা হয়নি।"
+              : "আজকের প্রথম টাস্ক (PDF, প্রশ্ন বা ছবির নোট) উপরের ফর্ম থেকে সেভ করো।"}
+          </p>
+          <p className="text-xs text-white/40">
+            Everything saved here stays permanently archived by date.
+          </p>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {tasks.map((task) => {
@@ -339,7 +351,7 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                 ? { badge: "bg-[#FF453A]/15 text-[#FF8A80] border-[#FF453A]/25", label: "PDF" }
                 : task.item_type === "image"
                 ? { badge: "bg-[#64D2FF]/15 text-[#64D2FF] border-[#64D2FF]/25", label: "Image" }
-                : { badge: "bg-indigo-400/15 text-indigo-200 border-indigo-400/25", label: "Note" };
+                : { badge: "bg-indigo-400/15 text-indigo-200 border-indigo-400/25", label: "Question" };
 
             const imgUrl = task.item_type === "image" && task.b2_key ? signedUrls[task.b2_key] : null;
 
@@ -379,10 +391,10 @@ export const DailyTasksVault: React.FC<DailyTasksVaultProps> = ({
                           type="button"
                           onClick={async () => {
                             const r = await onDeleteTask(task.id, selectedDate);
-                            if (r.ok) onNotify("Removed from vault");
+                            if (r.ok) onNotify("Task deleted");
                             else onNotify(r.error || "Delete failed");
                           }}
-                          aria-label="Delete item"
+                          aria-label="Delete task"
                           className="p-1.5 rounded-full bg-white/[0.05] hover:bg-[#FF453A] text-white/50 hover:text-white transition"
                         >
                           <Trash2 className="w-3 h-3" />
