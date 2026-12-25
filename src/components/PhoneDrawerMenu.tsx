@@ -15,11 +15,13 @@ import {
   X,
 } from "lucide-react";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import type { ThermalTheme } from "@/lib/thermalHeat";
 
 interface PhoneDrawerMenuProps {
   open: boolean;
   onClose: () => void;
   streakCount: number;
+  thermal?: ThermalTheme;
   selectedDate: string;
   dateStatus: "past" | "today" | "future";
   isLocked: boolean;
@@ -41,6 +43,7 @@ export function PhoneDrawerMenu({
   open,
   onClose,
   streakCount,
+  thermal,
   selectedDate,
   dateStatus,
   isLocked,
@@ -117,9 +120,17 @@ export function PhoneDrawerMenu({
                   Yakeen 3.0
                 </h2>
                 <div className="flex items-center gap-1.5 mt-0.5 text-[11px]">
-                  <span className="inline-flex items-center gap-1 font-medium text-[#FF9F0A] tabular-nums">
-                    <Flame className="w-3 h-3 fill-[#FF9F0A] text-[#FF9F0A]" />
-                    {streakCount}d streak
+                  <span
+                    className={`inline-flex items-center gap-1 font-medium tabular-nums transition-colors duration-300 ${
+                      thermal ? thermal.textClass : "text-[#FF9F0A]"
+                    }`}
+                  >
+                    <Flame
+                      className={`w-3 h-3 ${
+                        thermal ? thermal.iconClass : "fill-[#FF9F0A] text-[#FF9F0A]"
+                      }`}
+                    />
+                    {streakCount}d{thermal ? ` · ${thermal.shortLabel}` : " streak"}
                   </span>
                   <span className="text-white/25">·</span>
                   <span className="text-white/45">IST Lock</span>

@@ -40,6 +40,7 @@ import {
 import { getSubjectTheme, SubjectArtwork } from "@/components/SubjectArtwork";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
+import { QuickCheckInModal } from "@/components/QuickCheckInModal";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
@@ -51,6 +52,7 @@ import { AuroraImage } from "@/components/AuroraImage";
 import { PhoneDrawerMenu } from "@/components/PhoneDrawerMenu";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
+import { computeThermalTheme } from "@/lib/thermalHeat";
 
 export interface LectureItem {
   id: string;
@@ -84,6 +86,9 @@ interface Props {
 }
 
 const AUTO_SLIDE_MS = 6000;
+const QUICK_CHECKIN_DELAY_MS = 30_000;
+const QUICK_CHECKIN_REPEAT_MS = 2 * 60 * 60 * 1000;
+const QUICK_CHECKIN_STORAGE_KEY = "mission100_checkin_last_shown_v135";
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -160,6 +165,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [selectedDate, setSelectedDate] = useState(initialTodayIST);
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [confessionOpen, setConfessionOpen] = useState(false);
+  const [quickCheckInOpen, setQuickCheckInOpen] = useState(false);
+  const sessionLoadedAtRef = useRef<number>(Date.now());
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -356,15 +363,15 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     return dates.find((d) => d > selectedDate) ?? null;
   }, [lectures, selectedDate]);
 
-  // Unified slides for selectedDate (Live Classes + Custom Study Blocks + Workout; Backlog renders directly below)
+  // Unified slides for selectedDate (Daily Batch + Today's Backlog + Custom Study Blocks + Workout)
   const daySlides = useMemo<DaySlide[]>(() => {
-    const classSlides: DaySlide[] = selectedDayLiveClasses.map((lecture) => ({
+    const classSlides: DaySlide[] = selectedDayClasses.map((lecture) => ({
       kind: "class",
       id: lecture.id,
       lecture,
     }));
     return [...classSlides, { kind: "workout", id: `workout-${selectedDate}` }];
-  }, [selectedDayLiveClasses, selectedDate]);
+  }, [selectedDayClasses, selectedDate]);
 
   const handleToggleBacklog = useCallback(
     async (lec: BacklogLectureView) => {
@@ -571,15 +578,25 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     }
   }, [daySlides.length, activeSlideIdx]);
 
-  // Compute Discipline Streak (consecutive days with physical goal completed ending today or yesterday)
+  // Smart Multi-Pillar Discipline Streak (Classes/Backlog, 2 PM Test, Revision, or Fitness)
   const streakCount = useMemo(() => {
+    const activeDates = new Set<string>();
+    for (const [d, g] of Object.entries(goalsByDate)) {
+      if (g?.activity_type) activeDates.add(d);
+    }
+    for (const ov of Object.values(overridesById)) {
+      if (ov.is_completed && ov.schedule_date) {
+        activeDates.add(ov.schedule_date);
+      }
+    }
+
     let count = 0;
-    let cursor = goalsByDate[initialTodayIST]?.activity_type
+    let cursor = activeDates.has(initialTodayIST)
       ? initialTodayIST
       : shiftDateISO(initialTodayIST, -1);
 
     for (let i = 0; i < 120; i++) {
-      if (goalsByDate[cursor]?.activity_type) {
+      if (activeDates.has(cursor)) {
         count += 1;
         cursor = shiftDateISO(cursor, -1);
       } else {
@@ -587,7 +604,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       }
     }
     return count;
-  }, [goalsByDate, initialTodayIST]);
+  }, [goalsByDate, overridesById, initialTodayIST]);
 
   // 7-Day Mistake Pattern Detector & Anti-Repeat Shield
   const { recentTagCounts, antiRepeatShield } = useMemo(() => {
@@ -687,6 +704,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     !hoverPaused &&
     !editingPaused &&
     !calendarOpen &&
+    !quickCheckInOpen &&
     !phoneMenuOpen &&
     !showAddForm &&
     !expandedSlideId &&
@@ -717,13 +735,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         else if (showAddForm) setShowAddForm(false);
         return;
       }
-      if (isInput || calendarOpen) return;
+      if (isInput || calendarOpen || quickCheckInOpen) return;
       if (e.key === "ArrowRight") stepSlide(1);
       else if (e.key === "ArrowLeft") stepSlide(-1);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [calendarOpen, showAddForm, expandedSlideId, stepSlide]);
+  }, [calendarOpen, quickCheckInOpen, showAddForm, expandedSlideId, stepSlide]);
 
   // True Fullscreen API listener
   useEffect(() => {
@@ -755,13 +773,114 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     }
   };
 
-  // All-Day Progress & Pre-Midnight 9:30 PM Alert
-  const totalTasksCount = selectedDayClasses.length + 1;
+  // All-Day Multi-Pillar Progress (Classes + Backlog + 2 PM Test + Revision + Workout) & Thermal Color Engine
   const completedClassesCount = selectedDayClasses.filter((c) => c.isCompleted).length;
   const completedGoalCount = selectedGoal?.activity_type ? 1 : 0;
-  const completedTotal = completedClassesCount + completedGoalCount;
-  const pendingCount = totalTasksCount - completedTotal;
+  const completedTestCount = savedMiniTestScore ? 1 : 0;
+  const hasRevisionTrack = revisionItems.length > 0;
+  const completedRevisionCount =
+    hasRevisionTrack && revisionItems.every((r) => r.isRevised) ? 1 : 0;
+  const anyRevisionDone = revisionItems.some((r) => r.isRevised);
+
+  const totalTasksCount = selectedDayClasses.length + 1 + 1 + (hasRevisionTrack ? 1 : 0);
+  const completedTotal =
+    completedClassesCount + completedGoalCount + completedTestCount + completedRevisionCount;
+  const pendingCount = Math.max(0, totalTasksCount - completedTotal);
   const progressPct = totalTasksCount > 0 ? Math.round((completedTotal / totalTasksCount) * 100) : 0;
+
+  const thermalTheme = useMemo(
+    () =>
+      computeThermalTheme({
+        completedTotal,
+        totalTasks: totalTasksCount,
+        hasClassOrBacklogDone: completedClassesCount > 0,
+        hasTestDone: completedTestCount > 0,
+        hasRevisionDone: anyRevisionDone,
+        hasWorkoutDone: completedGoalCount > 0,
+      }),
+    [
+      completedTotal,
+      totalTasksCount,
+      completedClassesCount,
+      completedTestCount,
+      anyRevisionDone,
+      completedGoalCount,
+    ]
+  );
+
+  // Bulletproof 5-Min Daily Check-In Auto-Popup: 30s after open/login, then repeats every 2 hours (survives re-renders & mobile sleep)
+  const popupGuardRef = useRef({
+    isToday: true,
+    isLocked: false,
+    quickCheckInOpen: false,
+    isAllDone: false,
+    anyModalOpen: false,
+  });
+  popupGuardRef.current = {
+    isToday: selectedDate === initialTodayIST,
+    isLocked,
+    quickCheckInOpen,
+    isAllDone: thermalTheme.isAllDone,
+    anyModalOpen: calendarOpen || confessionOpen || galleryOpen || phoneMenuOpen || showAddForm,
+  };
+
+  const closeQuickCheckIn = useCallback(() => {
+    setQuickCheckInOpen(false);
+    try {
+      localStorage.setItem(QUICK_CHECKIN_STORAGE_KEY, String(Date.now()));
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  useEffect(() => {
+    sessionLoadedAtRef.current = Date.now();
+
+    const checkAndTrigger = () => {
+      const g = popupGuardRef.current;
+      if (!g.isToday || g.isLocked || g.quickCheckInOpen || g.isAllDone || g.anyModalOpen) return;
+      if (typeof document !== "undefined" && document.hidden) return;
+
+      const now = Date.now();
+      let lastShown = 0;
+      try {
+        const raw = localStorage.getItem(QUICK_CHECKIN_STORAGE_KEY);
+        const parsed = raw ? Number(raw) : 0;
+        if (Number.isFinite(parsed) && parsed > 0) lastShown = parsed;
+      } catch {
+        lastShown = 0;
+      }
+
+      // Fresh open (or >= 2h since last show): trigger 30s after load. Otherwise repeat 2h after last show.
+      const dueAt =
+        lastShown > 0 && now - lastShown < QUICK_CHECKIN_REPEAT_MS
+          ? lastShown + QUICK_CHECKIN_REPEAT_MS
+          : sessionLoadedAtRef.current + QUICK_CHECKIN_DELAY_MS;
+
+      if (now >= dueAt) {
+        try {
+          localStorage.setItem(QUICK_CHECKIN_STORAGE_KEY, String(now));
+        } catch {
+          // Ignore storage errors
+        }
+        setQuickCheckInOpen(true);
+      }
+    };
+
+    const initialTimer = window.setTimeout(checkAndTrigger, QUICK_CHECKIN_DELAY_MS + 150);
+    const heartbeat = window.setInterval(checkAndTrigger, 5000);
+    const onResume = () => checkAndTrigger();
+
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onResume);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(heartbeat);
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", onResume);
+    };
+  }, []);
 
   const showClosingAlert =
     selectedDate === initialTodayIST &&
@@ -800,6 +919,71 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       notify(`Sync failed: ${res.error || "Error"}`);
     }
   };
+
+  const handleQuickToggleLecture = useCallback(
+    async (lectureId: string) => {
+      if (isLocked) return;
+      const lec = selectedDayClasses.find((x) => x.id === lectureId);
+      if (!lec) return;
+      const nextDone = !lec.isCompleted;
+      const res = await saveClassOverride({
+        lectureId: lec.id,
+        scheduleDate: initialTodayIST,
+        customStart24: overridesById[lec.id]?.custom_start_24 ?? lec.effectiveStart,
+        isCompleted: nextDone,
+        isCustomBlock: Boolean(lec.isCustom),
+        customSubSubject: lec.isCustom ? lec.sub_subject : null,
+        customChapter: lec.isCustom ? lec.chapter : null,
+      });
+      if (res.ok) {
+        notify(nextDone ? `✓ ${lec.chapter} L${lec.lecture_no}` : `Pending: ${lec.chapter}`);
+      } else {
+        notify(res.error || "Sync failed");
+      }
+    },
+    [isLocked, selectedDayClasses, initialTodayIST, overridesById, saveClassOverride, notify]
+  );
+
+  const handleMarkAllPendingBatch = useCallback(async () => {
+    if (isLocked) return;
+    const pendingBatch = selectedDayClasses.filter((l) => !l.is_backlog && !l.isCompleted);
+    if (pendingBatch.length === 0) return;
+    const results = await Promise.all(
+      pendingBatch.map((lec) =>
+        saveClassOverride({
+          lectureId: lec.id,
+          scheduleDate: initialTodayIST,
+          customStart24: overridesById[lec.id]?.custom_start_24 ?? lec.effectiveStart,
+          isCompleted: true,
+          isCustomBlock: Boolean(lec.isCustom),
+          customSubSubject: lec.isCustom ? lec.sub_subject : null,
+          customChapter: lec.isCustom ? lec.chapter : null,
+        })
+      )
+    );
+    const okCount = results.filter((r) => r.ok).length;
+    if (okCount > 0) notify(`✓ ${okCount} Batch Lectures Marked Done`);
+  }, [isLocked, selectedDayClasses, initialTodayIST, overridesById, saveClassOverride, notify]);
+
+  const handleQuickWorkout = useCallback(
+    async (activity: "Run" | "Gym" | "Walking") => {
+      if (isLocked) return;
+      const res = await saveDailyGoal({
+        scheduleDate: initialTodayIST,
+        activityType: activity,
+        durationMinutes: selectedGoal?.duration_minutes ?? null,
+        distanceOrSets: selectedGoal?.distance_or_sets ?? "",
+        note: selectedGoal?.note ?? "",
+        photoB2Key: selectedGoal?.photo_b2_key ?? null,
+      });
+      if (res.ok) {
+        notify(`✓ ${activity} logged for Today`);
+      } else {
+        notify(res.error || "Could not save workout");
+      }
+    },
+    [isLocked, initialTodayIST, saveDailyGoal, selectedGoal, notify]
+  );
 
   const handleClassProofUpload = async (lecture: EffectiveLecture, fileList: FileList | null) => {
     if (isLocked) return blockLockedAction();
@@ -1073,10 +1257,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
           {/* Right: Streak + Calendar */}
           <div className="flex items-center gap-2 shrink-0">
-            <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#FF9F0A]/12 border border-[#FF9F0A]/25 text-[#FF9F0A] text-xs font-semibold tabular-nums">
-              <Flame className="w-3.5 h-3.5 fill-[#FF9F0A] text-[#FF9F0A]" />
+            <button
+              type="button"
+              onClick={() => setQuickCheckInOpen(true)}
+              title={`${thermalTheme.label} · Tap for 5-Min Check-In`}
+              aria-label="Open 5-minute daily check-in"
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-xs font-semibold tabular-nums transition-all duration-300 active:scale-95 ${thermalTheme.badgeClass}`}
+            >
+              <Flame className={`w-3.5 h-3.5 ${thermalTheme.iconClass}`} />
               <span>{streakCount}d</span>
-            </div>
+            </button>
 
             <button
               type="button"
@@ -1098,10 +1288,17 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               <h1 className="font-semibold text-sm tracking-[-0.02em] text-white">
                 Yakeen 3.0
               </h1>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FF9F0A]/12 border border-[#FF9F0A]/25 text-[#FF9F0A] text-[11px] font-semibold tabular-nums">
-                <Flame className="w-3 h-3 fill-[#FF9F0A] text-[#FF9F0A]" />
+              <button
+                type="button"
+                onClick={() => setQuickCheckInOpen(true)}
+                title={`${thermalTheme.label} · Click for 5-Min Check-In`}
+                aria-label="Open 5-minute daily check-in"
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-semibold tabular-nums transition-all duration-300 active:scale-95 ${thermalTheme.badgeClass}`}
+              >
+                <Flame className={`w-3 h-3 ${thermalTheme.iconClass}`} />
                 <span>{streakCount}d</span>
-              </span>
+                <span className="text-[9.5px] font-mono opacity-85">· {thermalTheme.shortLabel}</span>
+              </button>
               <span className="hidden lg:inline text-[11px] text-white/35">
                 IST Lock
               </span>
@@ -1321,6 +1518,11 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       >
                         <span className={`w-1.5 h-1.5 rounded-full ${isActive ? "bg-zinc-950" : theme.dot}`} />
                         <span>{theme.shortLabel}</span>
+                        {slide.lecture.is_backlog && (
+                          <span className={`text-[8px] font-bold ${isActive ? "text-amber-700" : "text-amber-300"}`}>
+                            BK
+                          </span>
+                        )}
                         {isNext && !slide.lecture.isCompleted && <Zap className="w-2.5 h-2.5 text-amber-400" />}
                         {slide.lecture.isCompleted && <Check className="w-2.5 h-2.5 text-emerald-400" />}
                       </button>
@@ -1353,7 +1555,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
               <span className="font-mono text-[11px] text-zinc-500">
                 <strong className="text-zinc-200">{completedTotal}</strong>/{totalTasksCount} ·{" "}
-                <strong className="text-emerald-400">{progressPct}%</strong>
+                <strong className={thermalTheme.textClass}>{progressPct}%</strong>
               </span>
 
               {!isLocked && (
@@ -1371,7 +1573,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
           <div className="h-[2px] w-full rounded-full bg-white/[0.07] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-zinc-200 via-emerald-300 to-emerald-400 transition-all duration-500"
+              className={`h-full rounded-full transition-all duration-500 ${thermalTheme.barClass}`}
               style={{ width: `${progressPct}%` }}
             />
           </div>
@@ -1641,9 +1843,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
                     {/* Top Visual Badges */}
                     <div className="relative z-10 flex items-center justify-between mt-3">
-                      <span className={`px-3 py-1 rounded-full font-mono text-[11px] font-bold border ${theme.badge}`}>
-                        {theme.shortLabel}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className={`px-3 py-1 rounded-full font-mono text-[11px] font-bold border ${theme.badge}`}>
+                          {theme.shortLabel}
+                        </span>
+                        {lec.is_backlog && (
+                          <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-mono text-[9.5px] font-bold">
+                            BACKLOG 1.5x
+                          </span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-1.5">
                         {isCurrentNextUp && !lec.isCompleted && (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-zinc-950 font-mono text-[10px] font-extrabold">
@@ -1756,9 +1965,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       <div className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${theme.glow} opacity-60`} />
 
                       <div className="relative z-10 flex items-center justify-between gap-2">
-                        <span className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold border ${theme.badge}`}>
-                          {lec.sub_subject.toUpperCase()}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold border ${theme.badge}`}>
+                            {lec.sub_subject.toUpperCase()}
+                          </span>
+                          {lec.is_backlog && (
+                            <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 font-mono text-[9.5px] font-bold">
+                              BACKLOG 1.5x
+                            </span>
+                          )}
+                        </div>
                         <span className="font-mono text-[10px] text-zinc-500">
                           {String(activeSlideIdx + 1).padStart(2, "0")} / {String(daySlides.length).padStart(2, "0")}
                         </span>
@@ -2695,6 +2911,29 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </div>
       )}
 
+      {/* 5-MIN DAILY CHECK-IN AUTO-POPUP (30s after login, repeats every 2h) */}
+      <QuickCheckInModal
+        open={quickCheckInOpen}
+        onClose={closeQuickCheckIn}
+        selectedDate={selectedDate}
+        isLocked={isLocked}
+        isPhone={isPhone}
+        streakCount={streakCount}
+        progressPct={progressPct}
+        completedTotal={completedTotal}
+        totalTasksCount={totalTasksCount}
+        thermal={thermalTheme}
+        lectures={selectedDayClasses}
+        revisionItems={revisionItems}
+        savedTestScore={savedMiniTestScore}
+        activeWorkout={selectedGoal?.activity_type ?? null}
+        onToggleLecture={handleQuickToggleLecture}
+        onMarkAllPendingBatch={handleMarkAllPendingBatch}
+        onToggleRevision={handleToggleRevision}
+        onSaveTestScore={handleSaveMiniTestScore}
+        onQuickWorkout={handleQuickWorkout}
+      />
+
       {/* DAILY VOICE CONFESSION & HONEST MIRROR MODAL */}
       <ConfessionModal
         open={confessionOpen}
@@ -2724,6 +2963,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           open={phoneMenuOpen}
           onClose={() => setPhoneMenuOpen(false)}
           streakCount={streakCount}
+          thermal={thermalTheme}
           selectedDate={selectedDate}
           dateStatus={dateStatus}
           isLocked={isLocked}
