@@ -42,6 +42,7 @@ import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
+import { BacklogClearSection, BacklogLectureView } from "@/components/BacklogClearSection";
 import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
 import { AuroraImage } from "@/components/AuroraImage";
@@ -56,11 +57,14 @@ export interface LectureItem {
   topic: string;
   lecture_no: string;
   date: string;
+  original_date?: string;
   faculty: string;
   time: string;
   start_24: string;
   mode: string;
   isCustom?: boolean;
+  is_backlog?: boolean;
+  priority_tier?: "live" | "bridge" | "foundation" | "high_yield" | "core";
 }
 
 interface EffectiveLecture extends LectureItem {
@@ -287,6 +291,53 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     () => getDayClasses(selectedDate),
     [getDayClasses, selectedDate]
   );
+
+  const selectedDayLiveClasses = useMemo(
+    () => selectedDayClasses.filter((c) => !c.is_backlog),
+    [selectedDayClasses]
+  );
+
+  const selectedDayBacklog = useMemo<BacklogLectureView[]>(
+    () =>
+      selectedDayClasses
+        .filter((c) => Boolean(c.is_backlog))
+        .map((c) => ({
+          id: c.id,
+          sub_subject: c.sub_subject,
+          chapter: c.chapter,
+          topic: c.topic,
+          lecture_no: c.lecture_no,
+          date: c.date,
+          original_date: c.original_date,
+          faculty: c.faculty,
+          time: c.time,
+          start_24: c.effectiveStart,
+          priority_tier: c.priority_tier,
+          isCompleted: c.isCompleted,
+        })),
+    [selectedDayClasses]
+  );
+
+  const allBacklogLectures = useMemo<BacklogLectureView[]>(
+    () =>
+      lectures
+        .filter((c) => Boolean(c.is_backlog))
+        .map((c) => ({
+          id: c.id,
+          sub_subject: c.sub_subject,
+          chapter: c.chapter,
+          topic: c.topic,
+          lecture_no: c.lecture_no,
+          date: c.date,
+          original_date: c.original_date,
+          faculty: c.faculty,
+          time: c.time,
+          start_24: overridesById[c.id]?.custom_start_24 || c.start_24 || "16:30",
+          priority_tier: c.priority_tier,
+          isCompleted: Boolean(overridesById[c.id]?.is_completed),
+        })),
+    [lectures, overridesById]
+  );
   const selectedGoal = goalsByDate[selectedDate];
   const selectedDayProofs = useMemo(
     () => mediaProofsByDate[selectedDate] ?? [],
@@ -303,15 +354,65 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     return dates.find((d) => d > selectedDate) ?? null;
   }, [lectures, selectedDate]);
 
-  // Unified slides for selectedDate
+  // Unified slides for selectedDate (Live Classes + Custom Study Blocks + Workout; Backlog renders directly below)
   const daySlides = useMemo<DaySlide[]>(() => {
-    const classSlides: DaySlide[] = selectedDayClasses.map((lecture) => ({
+    const classSlides: DaySlide[] = selectedDayLiveClasses.map((lecture) => ({
       kind: "class",
       id: lecture.id,
       lecture,
     }));
     return [...classSlides, { kind: "workout", id: `workout-${selectedDate}` }];
-  }, [selectedDayClasses, selectedDate]);
+  }, [selectedDayLiveClasses, selectedDate]);
+
+  const handleToggleBacklog = useCallback(
+    async (lec: BacklogLectureView) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই Backlog Clear করা যাবে");
+        return;
+      }
+      const nextDone = !lec.isCompleted;
+      const res = await saveClassOverride({
+        lectureId: lec.id,
+        scheduleDate: initialTodayIST,
+        customStart24: lec.start_24,
+        isCompleted: nextDone,
+        isCustomBlock: false,
+      });
+      if (res.ok) {
+        notify(nextDone ? `Backlog Cleared: ${lec.chapter} L${lec.lecture_no}` : `Marked pending: ${lec.chapter} L${lec.lecture_no}`);
+      } else {
+        notify(res.error || "Could not update backlog");
+      }
+    },
+    [isLocked, initialTodayIST, saveClassOverride, notify]
+  );
+
+  const handleBulkCompleteChapter = useCallback(
+    async (chapterLectures: BacklogLectureView[], markDone: boolean) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই চ্যাপ্টার আপডেট করা যাবে");
+        return;
+      }
+      const targets = chapterLectures.filter((l) => l.isCompleted !== markDone);
+      if (targets.length === 0) return;
+      let okCount = 0;
+      for (const lec of targets) {
+        const res = await saveClassOverride({
+          lectureId: lec.id,
+          scheduleDate: initialTodayIST,
+          customStart24: lec.start_24,
+          isCompleted: markDone,
+          isCustomBlock: false,
+        });
+        if (res.ok) okCount += 1;
+      }
+      if (okCount > 0) {
+        const chName = chapterLectures[0]?.chapter || "Chapter";
+        notify(markDone ? `Chapter Cleared (${okCount} lec): ${chName}` : `Chapter Reopened: ${chName}`);
+      }
+    },
+    [isLocked, initialTodayIST, saveClassOverride, notify]
+  );
 
   // Compute NEXT UP slide index (current or upcoming pending class on Today, else Physical Goal)
   const nextUpSlideIdx = useMemo(() => {
@@ -1161,43 +1262,117 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         </section>
       )}
 
-      {/* INLINE ADD BLOCK FORM (Today Only — works on both Phone & Desktop) */}
+      {/* APPLE TOP SLIDE-DOWN STUDY BLOCK SHEET (Today Only — Smooth Animated Overlay) */}
       {showAddForm && !isLocked && (
-        <form
-          onSubmit={handleAddCustomClass}
-          className="w-full max-w-[860px] mx-auto p-3 rounded-2xl bg-[#141419]/95 border border-white/[0.12] grid grid-cols-2 sm:grid-cols-4 gap-2"
+        <div
+          className="ios-fade-in fixed inset-0 z-50 flex items-start justify-center bg-black/55 backdrop-blur-md sm:px-4 sm:pt-8"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add Study Block"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowAddForm(false);
+          }}
         >
-          <select
-            value={newSub}
-            onChange={(e) => setNewSub(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs font-mono"
+          <form
+            onSubmit={handleAddCustomClass}
+            className="ios-sheet-down aurora-phone-glass w-full sm:max-w-[520px] rounded-b-[34px] sm:rounded-[34px] border-b sm:border border-white/[0.16] p-6 sm:p-7 space-y-5 shadow-[0_32px_90px_rgba(0,0,0,0.8)]"
           >
-            {CUSTOM_SUBJECTS.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-          <input
-            type="time"
-            value={newTime}
-            onChange={(e) => setNewTime(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs font-mono"
-          />
-          <input
-            type="text"
-            placeholder="Chapter / Study Block..."
-            value={newChapter}
-            onChange={(e) => setNewChapter(e.target.value)}
-            required
-            className="col-span-2 sm:col-span-1 px-3 py-2 rounded-xl bg-zinc-950 border border-white/10 text-xs"
-          />
-          <button
-            type="submit"
-            disabled={savingCustom}
-            className="col-span-2 sm:col-span-1 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 font-mono text-xs font-bold disabled:opacity-40 transition"
-          >
-            {savingCustom ? "Saving..." : "+ Add Today"}
-          </button>
-        </form>
+            {/* Sheet Header */}
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold tracking-[-0.02em] text-white">
+                  Add Study Block
+                </h3>
+                <p className="text-xs text-white/50 mt-0.5 tabular-nums">
+                  Today · {formatReadableDate(selectedDate)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                aria-label="Close study block sheet"
+                className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/[0.12] text-white/80 flex items-center justify-center active:scale-90 transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 1-Tap Apple Subject Pills */}
+            <div className="space-y-2">
+              <span className="block text-[11px] font-medium text-white/50 pl-0.5">
+                Subject
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {CUSTOM_SUBJECTS.map((s) => {
+                  const active = newSub === s;
+                  const shortName = s.replace(" Chemistry", " Chem");
+                  return (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setNewSub(s)}
+                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition active:scale-95 ${
+                        active
+                          ? "bg-white text-[#05060C] border-white shadow-sm"
+                          : "bg-white/[0.05] text-white/70 border-white/[0.1] hover:bg-white/[0.1] hover:text-white"
+                      }`}
+                    >
+                      {shortName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Spacious Time & Chapter Inputs */}
+            <div className="space-y-3.5">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-medium text-white/50 pl-0.5">
+                  Start Time (IST)
+                </label>
+                <div className="flex items-center gap-2.5 px-4 py-3.5 rounded-2xl bg-white/[0.05] border border-white/[0.12] focus-within:border-white/35 transition">
+                  <Clock className="w-4 h-4 text-white/55 shrink-0" />
+                  <input
+                    type="time"
+                    value={newTime}
+                    onChange={(e) => setNewTime(e.target.value)}
+                    className="w-full bg-transparent text-sm font-semibold text-white tabular-nums focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-medium text-white/50 pl-0.5">
+                  Chapter or Study Goal
+                </label>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="e.g. Electrostatics PYQs · 50 Qs"
+                  value={newChapter}
+                  onChange={(e) => setNewChapter(e.target.value)}
+                  required
+                  className="w-full px-4 py-3.5 rounded-2xl bg-white/[0.05] border border-white/[0.12] text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-white/35 focus:bg-white/[0.07] transition"
+                />
+              </div>
+            </div>
+
+            {/* Primary Pure White CTA */}
+            <button
+              type="submit"
+              disabled={savingCustom || !newChapter.trim()}
+              className="w-full py-4 rounded-2xl bg-white hover:bg-[#E5E5EA] text-[#05060C] text-sm font-semibold tracking-[-0.01em] shadow-[0_10px_30px_rgba(255,255,255,0.14)] disabled:opacity-40 transition active:scale-[0.98] flex items-center justify-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{savingCustom ? "Saving Block..." : "Add to Today"}</span>
+            </button>
+
+            {/* Subtle iOS Pull Handle */}
+            <div className="flex justify-center pt-0.5 sm:hidden">
+              <span className="w-10 h-1 rounded-full bg-white/20" />
+            </div>
+          </form>
+        </div>
       )}
 
       {/* ===================================================================== */}
@@ -1280,6 +1455,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             selectedDate={selectedDate}
             dateStatus={dateStatus}
             entry={diaryByDate[selectedDate]}
+            onShiftDate={(delta) => goToDate(shiftDateISO(selectedDate, delta))}
             onSaveDiary={saveDiary}
             onNotify={notify}
           />
@@ -2025,6 +2201,18 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           </div>
         </footer>
       )}
+
+      {/* YAKEEN 3.0 AUTO-SCHEDULED BACKLOG CLEAR CARDS + 48-CHAPTER VAULT */}
+      <BacklogClearSection
+        selectedDate={selectedDate}
+        initialTodayIST={initialTodayIST}
+        isLocked={isLocked}
+        isPhone={isPhone}
+        todayBacklog={selectedDayBacklog}
+        allBacklog={allBacklogLectures}
+        onToggleBacklog={handleToggleBacklog}
+        onBulkCompleteChapter={handleBulkCompleteChapter}
+      />
 
       {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}
       <section className="w-full max-w-[860px] mx-auto pt-2 pb-4">

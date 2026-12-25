@@ -186,6 +186,22 @@ body {
   will-change: transform, opacity;
 }
 
+@keyframes iosSheetDown {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -36px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.ios-sheet-down {
+  animation: iosSheetDown 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
 .ios-sheet-up {
   animation: iosSheetUp 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
@@ -215,4 +231,56 @@ body {
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
+}
+
+/* Ruled Notebook Paper (Exact 32px rule alignment with line-height) */
+.ruled-diary-paper {
+  line-height: 32px;
+  padding-top: 2px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    rgba(255, 255, 255, 0.085) 31px,
+    rgba(255, 255, 255, 0.085) 32px
+  );
+  background-attachment: local;
+  background-size: 100% 32px;
+}
+
+/* 3D Realistic Book Page-Turn Animations */
+@keyframes bookPageNext {
+  0% {
+    opacity: 0.25;
+    transform: rotateY(-18deg) translate3d(24px, 0, 0) scale(0.97);
+    transform-origin: left center;
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) translate3d(0, 0, 0) scale(1);
+    transform-origin: left center;
+  }
+}
+
+@keyframes bookPagePrev {
+  0% {
+    opacity: 0.25;
+    transform: rotateY(18deg) translate3d(-24px, 0, 0) scale(0.97);
+    transform-origin: left center;
+  }
+  100% {
+    opacity: 1;
+    transform: rotateY(0deg) translate3d(0, 0, 0) scale(1);
+    transform-origin: left center;
+  }
+}
+
+.book-page-next {
+  animation: bookPageNext 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.book-page-prev {
+  animation: bookPagePrev 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Mission 100 NEET 2027 — Discipline OS",
+  title: "Yakeen 3.0 NEET 2027 · Mission 100 OS — Discipline OS",
   description:
     "Full-stack NEET 2027 schedule & immutable daily physical discipline tracker powered by Next.js, Supabase, and Backblaze B2.",
   manifest: "/manifest.webmanifest",

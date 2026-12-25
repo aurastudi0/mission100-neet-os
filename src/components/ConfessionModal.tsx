@@ -114,7 +114,8 @@ export const ConfessionModal: React.FC<ConfessionModalProps> = ({
     try {
       const rec = new SpeechRec();
       rec.lang = lang;
-      rec.continuous = true;
+      const isIOS = /iPad|iPhone|iPod/.test(window.navigator.userAgent || "") || (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+      rec.continuous = !isIOS;
       rec.interimResults = false;
       rec.onresult = (event) => {
         const chunks: string[] = [];

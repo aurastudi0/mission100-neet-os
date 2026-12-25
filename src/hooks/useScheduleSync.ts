@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 export const OWNER_USER_ID = "mission100-owner";
-const CACHE_KEY = "mission100_next_state_v10";
+const CACHE_KEY = "mission100_next_state_v13";
 
 export interface ClassOverrideRecord {
   lecture_id: string;
@@ -166,6 +166,7 @@ export function useScheduleSync(userId: string = OWNER_USER_ID) {
     try {
       const raw =
         localStorage.getItem(CACHE_KEY) ||
+        localStorage.getItem("mission100_next_state_v10") ||
         localStorage.getItem("mission100_next_state_v9") ||
         localStorage.getItem("mission100_next_state_v6");
       if (!raw) return;
