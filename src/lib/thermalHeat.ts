@@ -58,8 +58,10 @@ export function computeThermalTheme(input: ThermalInput): ThermalTheme {
         "bg-gradient-to-r from-orange-400 via-rose-500 to-amber-200 shadow-[0_0_14px_rgba(244,63,94,0.65)]",
       textClass: "text-rose-200",
       dotClass: "bg-rose-400 shadow-[0_0_10px_#fb7185]",
-      ambientOrbA: "radial-gradient(circle, rgba(244,63,94,0.24) 0%, rgba(249,115,22,0.11) 42%, transparent 72%)",
-      ambientOrbB: "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(168,85,247,0.10) 45%, transparent 72%)",
+      ambientOrbA:
+        "radial-gradient(circle, rgba(244,63,94,0.24) 0%, rgba(249,115,22,0.11) 42%, transparent 72%)",
+      ambientOrbB:
+        "radial-gradient(circle, rgba(251,191,36,0.18) 0%, rgba(168,85,247,0.10) 45%, transparent 72%)",
       isAllDone: true,
     };
   }
@@ -75,8 +77,10 @@ export function computeThermalTheme(input: ThermalInput): ThermalTheme {
       barClass: "bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500",
       textClass: "text-orange-300",
       dotClass: "bg-orange-400 shadow-[0_0_8px_#fb923c]",
-      ambientOrbA: "radial-gradient(circle, rgba(249,115,22,0.20) 0%, rgba(245,158,11,0.09) 42%, transparent 72%)",
-      ambientOrbB: "radial-gradient(circle, rgba(139,92,246,0.18) 0%, rgba(56,189,248,0.08) 46%, transparent 72%)",
+      ambientOrbA:
+        "radial-gradient(circle, rgba(249,115,22,0.20) 0%, rgba(245,158,11,0.09) 42%, transparent 72%)",
+      ambientOrbB:
+        "radial-gradient(circle, rgba(139,92,246,0.18) 0%, rgba(56,189,248,0.08) 46%, transparent 72%)",
       isAllDone: false,
     };
   }
@@ -92,8 +96,10 @@ export function computeThermalTheme(input: ThermalInput): ThermalTheme {
       barClass: "bg-gradient-to-r from-amber-300 via-amber-400 to-orange-400",
       textClass: "text-amber-300",
       dotClass: "bg-amber-400",
-      ambientOrbA: "radial-gradient(circle, rgba(245,158,11,0.17) 0%, rgba(99,102,241,0.10) 45%, transparent 72%)",
-      ambientOrbB: "radial-gradient(circle, rgba(99,102,241,0.19) 0%, rgba(56,189,248,0.09) 45%, transparent 72%)",
+      ambientOrbA:
+        "radial-gradient(circle, rgba(245,158,11,0.17) 0%, rgba(99,102,241,0.10) 45%, transparent 72%)",
+      ambientOrbB:
+        "radial-gradient(circle, rgba(99,102,241,0.19) 0%, rgba(56,189,248,0.09) 45%, transparent 72%)",
       isAllDone: false,
     };
   }
@@ -108,8 +114,10 @@ export function computeThermalTheme(input: ThermalInput): ThermalTheme {
       barClass: "bg-gradient-to-r from-sky-400 via-cyan-300 to-teal-300",
       textClass: "text-cyan-300",
       dotClass: "bg-cyan-400",
-      ambientOrbA: "radial-gradient(circle, rgba(34,211,238,0.18) 0%, rgba(99,102,241,0.11) 45%, transparent 72%)",
-      ambientOrbB: "radial-gradient(circle, rgba(129,140,248,0.18) 0%, rgba(56,189,248,0.09) 46%, transparent 72%)",
+      ambientOrbA:
+        "radial-gradient(circle, rgba(34,211,238,0.18) 0%, rgba(99,102,241,0.11) 45%, transparent 72%)",
+      ambientOrbB:
+        "radial-gradient(circle, rgba(129,140,248,0.18) 0%, rgba(56,189,248,0.09) 46%, transparent 72%)",
       isAllDone: false,
     };
   }
@@ -123,6 +131,10 @@ export function computeThermalTheme(input: ThermalInput): ThermalTheme {
     barClass: "bg-gradient-to-r from-sky-400/80 to-cyan-300/80",
     textClass: "text-sky-300",
     dotClass: "bg-sky-400",
+    ambientOrbA:
+      "radial-gradient(circle, rgba(99,102,241,0.20) 0%, rgba(56,189,248,0.10) 45%, transparent 72%)",
+    ambientOrbB:
+      "radial-gradient(circle, rgba(56,189,248,0.16) 0%, rgba(139,92,246,0.11) 46%, transparent 72%)",
     isAllDone: false,
   };
 }
