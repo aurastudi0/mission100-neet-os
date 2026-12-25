@@ -332,3 +332,67 @@ body {
     animation: none;
   }
 }
+
+/* 2D Corner Orbital Spindle Animations (GPU-composited, YouTube Ambient calm speed) */
+@keyframes spindleCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes spindleCCW {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+.spindle-spin-cw-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spindleCW 52s linear infinite;
+  will-change: transform;
+}
+
+.spindle-spin-ccw-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spindleCCW 56s linear infinite;
+  will-change: transform;
+}
+
+.spindle-spin-cw-med {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spindleCW 34s linear infinite;
+  will-change: transform;
+}
+
+.spindle-spin-ccw-med {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spindleCCW 36s linear infinite;
+  will-change: transform;
+}
+
+.spindle-spin-cw-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spindleCW 22s linear infinite;
+  will-change: transform;
+}
+
+.spindle-spin-ccw-fast {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spindleCCW 24s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spindle-spin-cw-slow,
+  .spindle-spin-ccw-slow,
+  .spindle-spin-cw-med,
+  .spindle-spin-ccw-med,
+  .spindle-spin-cw-fast,
+  .spindle-spin-ccw-fast {
+    animation: none;
+  }
+}

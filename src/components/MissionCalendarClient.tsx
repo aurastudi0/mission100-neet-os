@@ -41,6 +41,7 @@ import { getSubjectTheme, SubjectArtwork } from "@/components/SubjectArtwork";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { QuickCheckInModal } from "@/components/QuickCheckInModal";
+import { AmbientCornerSpindles } from "@/components/AmbientCornerSpindles";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
@@ -1217,6 +1218,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         className="pointer-events-none select-none fixed inset-0 -z-10 overflow-hidden"
       >
         <div className="aurora-starfield-grid absolute inset-0 opacity-90" />
+        <AmbientCornerSpindles stage={thermalTheme.stage} />
         <div
           className="aurora-orb-a absolute -top-28 -left-24 w-[480px] h-[480px] sm:w-[680px] sm:h-[680px] rounded-full blur-3xl transition-all duration-1000"
           style={{ background: thermalTheme.ambientOrbA }}
