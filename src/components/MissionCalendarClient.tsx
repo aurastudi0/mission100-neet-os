@@ -489,16 +489,20 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   }, [overridesById, selectedDate]);
 
   const selectedDayRaptorSteps = useMemo<RaptorLectureStep[]>(() => {
-    return selectedDayClasses.map((c) => ({
-      id: c.id,
-      chapter: c.chapter,
-      topic: c.topic || c.chapter,
-      sub_subject: c.sub_subject,
-      lecture_no: String(c.lecture_no ?? "1"),
-      isCompleted: c.isCompleted,
-      is_backlog: Boolean(c.is_backlog),
-      start_min: c.start_min,
-    }));
+    return selectedDayClasses.map((c) => {
+      const [hh, mm] = (c.effectiveStart || c.start_24 || "08:00").split(":").map(Number);
+      const startMin = Number.isFinite(hh) && Number.isFinite(mm) ? hh * 60 + mm : undefined;
+      return {
+        id: c.id,
+        chapter: c.chapter,
+        topic: c.topic || c.chapter,
+        sub_subject: c.sub_subject,
+        lecture_no: String(c.lecture_no ?? "1"),
+        isCompleted: c.isCompleted,
+        is_backlog: Boolean(c.is_backlog),
+        start_min: startMin,
+      };
+    });
   }, [selectedDayClasses]);
 
   const handleSaveRaptorState = useCallback(
