@@ -47,6 +47,7 @@ import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
 import type { SavedMiniTestScore } from "@/components/DailyMiniTestCard";
 import { SmartFocusHub } from "@/components/SmartFocusHub";
+import { parseRaptorDayState, type RaptorDayState, type RaptorLectureStep } from "@/lib/raptorEngine";
 import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
 import { AuroraImage } from "@/components/AuroraImage";
@@ -480,6 +481,71 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       }
     },
     [isLocked, selectedDate, initialTodayIST, saveClassOverride, notify]
+  );
+
+  const selectedDayRaptorState = useMemo<RaptorDayState>(() => {
+    const ov = overridesById[`RAPTOR3-${selectedDate}`];
+    return parseRaptorDayState(ov?.custom_chapter);
+  }, [overridesById, selectedDate]);
+
+  const selectedDayRaptorSteps = useMemo<RaptorLectureStep[]>(() => {
+    return selectedDayClasses.map((c) => ({
+      id: c.id,
+      chapter: c.chapter,
+      topic: c.topic || c.chapter,
+      sub_subject: c.sub_subject,
+      lecture_no: String(c.lecture_no ?? "1"),
+      isCompleted: c.isCompleted,
+      is_backlog: Boolean(c.is_backlog),
+      start_min: c.start_min,
+    }));
+  }, [selectedDayClasses]);
+
+  const handleSaveRaptorState = useCallback(
+    async (nextState: RaptorDayState, toastMsg?: string) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই RAPTOR-3 গেট সেভ করা যাবে");
+        return;
+      }
+      const res = await saveClassOverride({
+        lectureId: `RAPTOR3-${selectedDate}`,
+        scheduleDate: initialTodayIST,
+        customStart24: "08:00",
+        isCompleted: nextState.clearedGateIds.length > 0,
+        isCustomBlock: false,
+        customSubSubject: "RAPTOR-3 Engine",
+        customChapter: JSON.stringify(nextState),
+      });
+      if (res.ok) {
+        if (toastMsg) notify(toastMsg);
+      } else {
+        notify(res.error || "Could not save RAPTOR-3 progress");
+      }
+    },
+    [isLocked, selectedDate, initialTodayIST, saveClassOverride, notify]
+  );
+
+  const handleMarkRaptorLectureDone = useCallback(
+    async (lectureId: string) => {
+      if (isLocked) return;
+      const lec = selectedDayClasses.find((x) => x.id === lectureId);
+      if (!lec || lec.isCompleted) return;
+      const res = await saveClassOverride({
+        lectureId: lec.id,
+        scheduleDate: initialTodayIST,
+        customStart24: overridesById[lec.id]?.custom_start_24 ?? lec.effectiveStart,
+        isCompleted: true,
+        isCustomBlock: Boolean(lec.isCustom),
+        customSubSubject: lec.isCustom ? lec.sub_subject : null,
+        customChapter: lec.isCustom ? lec.chapter : null,
+      });
+      if (res.ok) {
+        notify(`Unlocked Next Step · ✓ ${lec.chapter} L${lec.lecture_no}`);
+      } else {
+        notify(res.error || "Sync failed");
+      }
+    },
+    [isLocked, selectedDayClasses, initialTodayIST, overridesById, saveClassOverride, notify]
   );
 
   const handleToggleRevision = useCallback(
@@ -2602,6 +2668,10 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         onBulkCompleteChapter={handleBulkCompleteChapter}
         onToggleRevision={handleToggleRevision}
         onSaveTestScore={handleSaveMiniTestScore}
+        todayRaptorSteps={selectedDayRaptorSteps}
+        raptorState={selectedDayRaptorState}
+        onSaveRaptorState={handleSaveRaptorState}
+        onMarkRaptorLectureDone={handleMarkRaptorLectureDone}
       />
 
       {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}

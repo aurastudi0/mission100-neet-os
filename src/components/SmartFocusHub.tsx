@@ -12,6 +12,7 @@ import {
   Lock,
   Pause,
   Play,
+  Rocket,
   RotateCcw,
   Sparkles,
   Target,
@@ -24,6 +25,8 @@ import type {
   RevisionItemView,
 } from "@/components/BacklogClearSection";
 import type { SavedMiniTestScore } from "@/components/DailyMiniTestCard";
+import { Raptor3EngineSheet } from "@/components/Raptor3EngineSheet";
+import { computeRaptorFlightTelemetry, type RaptorDayState, type RaptorLectureStep } from "@/lib/raptorEngine";
 
 interface SmartFocusHubProps {
   selectedDate: string;
@@ -41,9 +44,13 @@ interface SmartFocusHubProps {
   onBulkCompleteChapter: (lectures: BacklogLectureView[], markDone: boolean) => Promise<void>;
   onToggleRevision: (item: RevisionItemView) => Promise<void>;
   onSaveTestScore: (payload: SavedMiniTestScore) => Promise<void>;
+  todayRaptorSteps: RaptorLectureStep[];
+  raptorState: RaptorDayState;
+  onSaveRaptorState: (nextState: RaptorDayState, toastMsg?: string) => Promise<void>;
+  onMarkRaptorLectureDone: (lectureId: string) => Promise<void>;
 }
 
-type ActiveSheet = null | "backlog" | "test" | "revision";
+type ActiveSheet = null | "backlog" | "test" | "revision" | "raptor";
 
 const TIER_META: Record<
   BacklogTier,
@@ -117,6 +124,10 @@ export function SmartFocusHub({
   onBulkCompleteChapter,
   onToggleRevision,
   onSaveTestScore,
+  todayRaptorSteps,
+  raptorState,
+  onSaveRaptorState,
+  onMarkRaptorLectureDone,
 }: SmartFocusHubProps) {
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
   const [backlogTab, setBacklogTab] = useState<"today" | "vault">("today");
@@ -187,6 +198,11 @@ export function SmartFocusHub({
   );
   const overallPct =
     allBacklog.length > 0 ? Math.round((totalBacklogDone / allBacklog.length) * 100) : 0;
+
+  const raptorFlight = useMemo(
+    () => computeRaptorFlightTelemetry(todayRaptorSteps, nowMinutesIST, raptorState),
+    [todayRaptorSteps, nowMinutesIST, raptorState]
+  );
 
   const revisedCount = useMemo(
     () => revisionItems.filter((r) => r.isRevised).length,
@@ -379,8 +395,8 @@ export function SmartFocusHub({
           </div>
         )}
 
-        {/* 3 Whisper-Clean Liquid Glass Action Pills */}
-        <div className="grid grid-cols-3 gap-2">
+        {/* 4 Whisper-Clean Liquid Glass Action Pills (Desktop 1-line, Phone 2x2) */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {/* Pill 1: Backlog Clear */}
           <button
             type="button"
@@ -455,6 +471,32 @@ export function SmartFocusHub({
             <span className="font-mono text-[10px] text-zinc-400 truncate w-full">
               {revisedCount}/{revisionItems.length} R0·R3·R7
             </span>
+          </button>
+
+          {/* Pill 4: RAPTOR-3 Engine (Flight Computer + Gemini Pro Boss Gate) */}
+          <button
+            type="button"
+            onClick={() => setActiveSheet("raptor")}
+            className={`aurora-glass relative rounded-2xl border px-2.5 py-2.5 flex flex-col items-start justify-between gap-1 text-left transition active:scale-[0.97] ${
+              raptorFlight.status === "delayed"
+                ? "border-rose-400/40 bg-rose-500/[0.08]"
+                : raptorState.xp > 0
+                ? "border-orange-400/35 bg-orange-500/[0.07]"
+                : "border-white/[0.1] hover:border-orange-400/40"
+            }`}
+          >
+            <div className="flex items-center gap-1.5">
+              <Rocket className="w-3.5 h-3.5 text-orange-300 shrink-0" />
+              <span className="text-[11.5px] font-semibold text-white truncate">Raptor-3</span>
+            </div>
+            <div className="w-full flex items-center justify-between gap-1">
+              <span className="font-mono text-[10px] text-zinc-400 truncate">
+                {raptorFlight.remainingSteps} left
+              </span>
+              <span className="font-mono text-[9.5px] text-orange-300/95 shrink-0">
+                {raptorState.xp > 0 ? `${raptorState.xp}XP` : "Gate"}
+              </span>
+            </div>
           </button>
         </div>
       </section>
@@ -998,6 +1040,20 @@ export function SmartFocusHub({
                   )}
                 </div>
               </>
+            )}
+
+            {/* === SHEET 4: RAPTOR-3 LOCK-IN & NEET BOSS GATE ENGINE === */}
+            {activeSheet === "raptor" && (
+              <Raptor3EngineSheet
+                selectedDate={selectedDate}
+                nowMinutesIST={nowMinutesIST}
+                isLocked={isLocked}
+                todaySteps={todayRaptorSteps}
+                raptorState={raptorState}
+                onSaveRaptorState={onSaveRaptorState}
+                onMarkLectureDone={onMarkRaptorLectureDone}
+                onClose={() => setActiveSheet(null)}
+              />
             )}
           </div>
         </div>

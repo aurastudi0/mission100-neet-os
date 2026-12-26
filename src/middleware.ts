@@ -21,6 +21,15 @@ function isPublicPath(pathname: string): boolean {
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Allow Raptor-3 Chrome Extension CORS preflight & key-authenticated calls to be verified inside route.ts
+  if (
+    pathname === "/api/raptor-telemetry" &&
+    (req.method === "OPTIONS" || req.headers.has("x-raptor-key"))
+  ) {
+    return NextResponse.next();
+  }
+
   const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   const authenticated = await verifySessionToken(token);
 
