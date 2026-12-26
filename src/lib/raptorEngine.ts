@@ -34,14 +34,25 @@ export interface RaptorGateRecord {
   completedAt: string;
 }
 
+export interface RaptorActivityLogItem {
+  app: string;
+  title: string;
+  mode: "online" | "offline" | "drift";
+  minutes: number;
+  updatedAt: string;
+}
+
 export interface RaptorTelemetrySnapshot {
   activeChapter: string | null;
   activeVideoTitle: string | null;
   studyMinutes: number;
+  onlineStudyMinutes: number;
+  offlineStudyMinutes: number;
   driftMinutes: number;
   shortsBlocked: number;
+  recentActivities: RaptorActivityLogItem[];
   lastSyncedAt: string | null;
-  source: "extension" | "webapp";
+  source: "extension" | "windows_agent" | "webapp";
 }
 
 export interface RaptorDayState {
@@ -88,19 +99,82 @@ export const EMPTY_RAPTOR_DAY_STATE: RaptorDayState = {
     activeChapter: null,
     activeVideoTitle: null,
     studyMinutes: 0,
+    onlineStudyMinutes: 0,
+    offlineStudyMinutes: 0,
     driftMinutes: 0,
     shortsBlocked: 0,
+    recentActivities: [],
     lastSyncedAt: null,
     source: "webapp",
   },
   updatedAt: "",
 };
 
+function sanitizeActivityList(raw: unknown): RaptorActivityLogItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: RaptorActivityLogItem[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const app = typeof rec.app === "string" ? rec.app.trim().slice(0, 60) : "";
+    const title = typeof rec.title === "string" ? rec.title.trim().slice(0, 120) : "";
+    const mode =
+      rec.mode === "online" || rec.mode === "offline" || rec.mode === "drift"
+        ? rec.mode
+        : "online";
+    const minutes =
+      typeof rec.minutes === "number" && Number.isFinite(rec.minutes)
+        ? Math.max(0, Math.round(rec.minutes))
+        : 0;
+    if (!app && !title) continue;
+    out.push({
+      app: app || "Study App",
+      title: title || app || "Active Window",
+      mode,
+      minutes,
+      updatedAt: typeof rec.updatedAt === "string" ? rec.updatedAt : new Date().toISOString(),
+    });
+  }
+  return out.slice(-10);
+}
+
 export function parseRaptorDayState(raw: string | null | undefined): RaptorDayState {
-  if (!raw) return { ...EMPTY_RAPTOR_DAY_STATE, telemetry: { ...EMPTY_RAPTOR_DAY_STATE.telemetry } };
+  if (!raw) {
+    return {
+      ...EMPTY_RAPTOR_DAY_STATE,
+      telemetry: { ...EMPTY_RAPTOR_DAY_STATE.telemetry, recentActivities: [] },
+    };
+  }
   try {
     const parsed = JSON.parse(raw) as Partial<RaptorDayState>;
     const telemetryRaw = parsed.telemetry;
+    const onlineStudyMinutes =
+      telemetryRaw &&
+      typeof telemetryRaw.onlineStudyMinutes === "number" &&
+      Number.isFinite(telemetryRaw.onlineStudyMinutes)
+        ? Math.max(0, Math.round(telemetryRaw.onlineStudyMinutes))
+        : 0;
+    const offlineStudyMinutes =
+      telemetryRaw &&
+      typeof telemetryRaw.offlineStudyMinutes === "number" &&
+      Number.isFinite(telemetryRaw.offlineStudyMinutes)
+        ? Math.max(0, Math.round(telemetryRaw.offlineStudyMinutes))
+        : 0;
+    const rawStudy =
+      telemetryRaw &&
+      typeof telemetryRaw.studyMinutes === "number" &&
+      Number.isFinite(telemetryRaw.studyMinutes)
+        ? Math.max(0, Math.round(telemetryRaw.studyMinutes))
+        : 0;
+    const studyMinutes = Math.max(rawStudy, onlineStudyMinutes + offlineStudyMinutes);
+
+    const source: RaptorTelemetrySnapshot["source"] =
+      telemetryRaw?.source === "windows_agent"
+        ? "windows_agent"
+        : telemetryRaw?.source === "extension"
+        ? "extension"
+        : "webapp";
+
     return {
       xp: typeof parsed.xp === "number" && Number.isFinite(parsed.xp) ? parsed.xp : 0,
       combo: typeof parsed.combo === "number" && Number.isFinite(parsed.combo) ? parsed.combo : 0,
@@ -114,10 +188,9 @@ export function parseRaptorDayState(raw: string | null | undefined): RaptorDaySt
           telemetryRaw && typeof telemetryRaw.activeChapter === "string" ? telemetryRaw.activeChapter : null,
         activeVideoTitle:
           telemetryRaw && typeof telemetryRaw.activeVideoTitle === "string" ? telemetryRaw.activeVideoTitle : null,
-        studyMinutes:
-          telemetryRaw && typeof telemetryRaw.studyMinutes === "number" && Number.isFinite(telemetryRaw.studyMinutes)
-            ? Math.max(0, Math.round(telemetryRaw.studyMinutes))
-            : 0,
+        studyMinutes,
+        onlineStudyMinutes,
+        offlineStudyMinutes,
         driftMinutes:
           telemetryRaw && typeof telemetryRaw.driftMinutes === "number" && Number.isFinite(telemetryRaw.driftMinutes)
             ? Math.max(0, Math.round(telemetryRaw.driftMinutes))
@@ -126,42 +199,41 @@ export function parseRaptorDayState(raw: string | null | undefined): RaptorDaySt
           telemetryRaw && typeof telemetryRaw.shortsBlocked === "number" && Number.isFinite(telemetryRaw.shortsBlocked)
             ? Math.max(0, Math.round(telemetryRaw.shortsBlocked))
             : 0,
+        recentActivities: sanitizeActivityList(telemetryRaw?.recentActivities),
         lastSyncedAt:
           telemetryRaw && typeof telemetryRaw.lastSyncedAt === "string" ? telemetryRaw.lastSyncedAt : null,
-        source: telemetryRaw?.source === "extension" ? "extension" : "webapp",
+        source,
       },
       updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
     };
   } catch {
-    return { ...EMPTY_RAPTOR_DAY_STATE, telemetry: { ...EMPTY_RAPTOR_DAY_STATE.telemetry } };
+    return {
+      ...EMPTY_RAPTOR_DAY_STATE,
+      telemetry: { ...EMPTY_RAPTOR_DAY_STATE.telemetry, recentActivities: [] },
+    };
   }
 }
 
-/**
- * Generates an NTA NEET 2019-2026 Skill-aligned prompt for Gemini Pro
- * that outputs a strict JSON Boss Gate pack ready for 1-click paste or .json upload.
- */
 export function buildGeminiProNeetPrompt(params: {
   chapter: string;
   topic?: string;
   subject?: string;
   questionCount?: number;
 }): string {
-  const count = Math.min(10, Math.max(3, params.questionCount ?? 5));
+  const count = Math.min(15, Math.max(3, params.questionCount ?? 5));
   const subject = params.subject || "NEET";
   const topicLine = params.topic && params.topic.trim() ? `Specific Topic / Lecture: ${params.topic.trim()}\n` : "";
 
   return [
-    `Act as an NTA NEET 2019–2026 Question Pattern Analyst (NCERT Line-by-Line + High-Yield Trap Specialist).`,
-    `Create a ${count}-question Boss Gate quiz for my Mission 100 Discipline OS.`,
+    `@neet-2027-study-and-nta-analyzer`,
+    `Create a ${count}-question NTA NEET 2019–2026 Boss Gate quiz for my Mission 100 Discipline OS.`,
     `Subject: ${subject}`,
     `Chapter: ${params.chapter}`,
     topicLine.trim(),
     `Rules:`,
-    `1. Strictly follow NTA NEET 2019–2026 trends: include Conceptual, Statement I/II, Assertion-Reason, and Numerical/NCERT-trap questions.`,
+    `1. Strictly follow NTA NEET 2019–2026 trends: Conceptual, Statement I/II, Assertion-Reason, and Numerical/NCERT traps.`,
     `2. Output ONLY ONE valid JSON code block (no extra text before or after) so I can 1-click Copy or save as .json.`,
-    `3. Every question MUST have exactly 4 concise options and a crisp 1-2 line NCERT/formula explanation.`,
-    ``,
+    `3. Every question MUST have 4 concise options, a crisp 1-2 line NCERT/formula explanation, and a specific topicTag.`,
     `Return exact JSON schema:`,
     "```json",
     JSON.stringify(
@@ -201,20 +273,16 @@ function coerceAnswerIndex(raw: unknown, options: string[]): 0 | 1 | 2 | 3 {
   }
   if (typeof raw === "string") {
     const clean = raw.trim().toUpperCase();
-    if (clean === "A" || clean === "0" || clean === "1") return clean === "1" ? 0 : (clean === "A" ? 0 : 0);
-    if (clean === "B") return 1;
-    if (clean === "C") return 2;
-    if (clean === "D") return 3;
+    if (clean === "A" || clean === "0") return 0;
+    if (clean === "B" || clean === "1") return 1;
+    if (clean === "C" || clean === "2") return 2;
+    if (clean === "D" || clean === "3") return 3;
     const idx = options.findIndex((o) => o.trim().toLowerCase() === raw.trim().toLowerCase());
     if (idx >= 0 && idx <= 3) return idx as 0 | 1 | 2 | 3;
   }
   return 0;
 }
 
-/**
- * Bulletproof parser for Gemini Pro copied text or uploaded .json files.
- * Strips markdown fences, leading/trailing prose, and trailing commas.
- */
 export function parseRaptorQuizPayload(
   rawText: string,
   fallback: { chapter: string; topic?: string; subject?: string; source: RaptorQuizPack["source"] }
@@ -224,7 +292,6 @@ export function parseRaptorQuizPayload(
     return { ok: false, error: "Empty input — Gemini থেকে JSON কপি করে পেস্ট বা আপলোড করো।" };
   }
 
-  // Extract JSON from ```json ... ``` fence if present, else outermost { ... } or [ ... ]
   let candidate = trimmed;
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch && fenceMatch[1]) {
@@ -241,7 +308,6 @@ export function parseRaptorQuizPayload(
     }
   }
 
-  // Remove trailing commas before } or ]
   candidate = candidate.replace(/,\s*([}\]])/g, "$1");
 
   let parsed: unknown;
@@ -264,9 +330,19 @@ export function parseRaptorQuizPayload(
     return { ok: false, error: "JSON-এর ভেতর কোনো প্রশ্ন পাওয়া যায়নি।" };
   }
 
-  const rawQuestions = Array.isArray(rootObj.questions) ? rootObj.questions : [];
-  const validQuestions: RaptorQuestion[] = [];
+  // Support both flat questions[] and multi-topic topics[].questions[]
+  let rawQuestions: unknown[] = [];
+  if (Array.isArray(rootObj.questions)) {
+    rawQuestions = rootObj.questions;
+  } else if (Array.isArray(rootObj.topics)) {
+    for (const t of rootObj.topics) {
+      if (t && typeof t === "object" && Array.isArray((t as Record<string, unknown>).questions)) {
+        rawQuestions.push(...((t as Record<string, unknown>).questions as unknown[]));
+      }
+    }
+  }
 
+  const validQuestions: RaptorQuestion[] = [];
   for (let i = 0; i < rawQuestions.length; i++) {
     const item = rawQuestions[i];
     if (!item || typeof item !== "object") continue;
@@ -329,15 +405,11 @@ export function parseRaptorQuizPayload(
           : fallback.subject || "NEET",
       source: fallback.source,
       createdAt: new Date().toISOString(),
-      questions: validQuestions.slice(0, 15),
+      questions: validQuestions.slice(0, 25),
     },
   };
 }
 
-/**
- * Flight Computer: Real-time Delay & Drift Analyzer against the 08:00 AM–12:40 PM block
- * and the 2:00 PM (840 min IST) Exam Clock Window.
- */
 export function computeRaptorFlightTelemetry(
   lectures: RaptorLectureStep[],
   nowMinutesIST: number,
@@ -349,17 +421,16 @@ export function computeRaptorFlightTelemetry(
   const progressPct = totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 100;
   const nextStep = lectures.find((l) => !l.isCompleted) ?? null;
 
-  const WINDOW_START = 480; // 08:00 AM IST
-  const WINDOW_END = 760; // 12:40 PM IST
-  const TEST_START = 840; // 02:00 PM IST
-  const AVG_LECTURE_MIN = 55; // 1.5x recorded average
+  const WINDOW_START = 480;
+  const WINDOW_END = 760;
+  const TEST_START = 840;
+  const AVG_LECTURE_MIN = 55;
 
   const estRemainingWorkMin = remainingSteps * AVG_LECTURE_MIN;
   const effectiveNow = Math.max(WINDOW_START, nowMinutesIST);
   const projectedFinishMin = effectiveNow + estRemainingWorkMin;
   const bufferTo2PMMinutes = TEST_START - projectedFinishMin;
 
-  // Calculate schedule drift: how many minutes behind expected pace + tracked distraction drift
   let expectedDoneByNow = 0;
   if (totalSteps > 0 && nowMinutesIST > WINDOW_START) {
     const windowProgress = Math.min(1, (nowMinutesIST - WINDOW_START) / (WINDOW_END - WINDOW_START));
@@ -387,7 +458,7 @@ export function computeRaptorFlightTelemetry(
   } else if (nowMinutesIST < WINDOW_START || completedSteps > expectedDoneByNow) {
     status = "ahead";
     statusLabel = `Ahead of Schedule (+${bufferTo2PMMinutes}m)`;
-    recoveryNote = "চমৎকার গতি! প্রতিটি টপিক শেষে ৩–৫টি NEET Gate সলভ করেই পরের ধাপে যাও।";
+    recoveryNote = "চমৎকার গতি! প্রতিটি টপিক শেষে NEET Gate সলভ করেই পরের ধাপে যাও।";
   }
 
   return {
@@ -404,9 +475,6 @@ export function computeRaptorFlightTelemetry(
   };
 }
 
-/**
- * Built-in instant NEET Recall Gate so the user can launch a quick check even without Gemini Pro.
- */
 export function createStarterQuizPack(chapter: string, subject: string): RaptorQuizPack {
   return {
     chapter,
@@ -441,7 +509,7 @@ export function createStarterQuizPack(chapter: string, subject: string): RaptorQ
         ],
         answerIndex: 0,
         explanation:
-          "Active Recall ছাড়া শুধু ভিডিও দেখলে ২৪ ঘণ্টায় ৭০% ভুলে যাওয়ার ঝুঁকি থাকে। আসল NEET প্রশ্নের জন্য ওপরের 'Launch Gemini Pro' বাটনে ক্লিক করে চ্যাপ্টার-স্পেসিফিক JSON লোড করো।",
+          "Active Recall ছাড়া শুধু ভিডিও দেখলে ২৪ ঘণ্টায় ৭০% ভুলে যাওয়ার ঝুঁকি থাকে। আসল প্রশ্নের জন্য 'Launch Gemini Pro' ব্যবহার করো।",
         topicTag: "Active Recall",
         difficulty: "high_yield",
       },
@@ -449,7 +517,7 @@ export function createStarterQuizPack(chapter: string, subject: string): RaptorQ
         id: "starter-3",
         question: `NEET 660+ টার্গেটের জন্য "${chapter}" শেষ করার পর সঠিক পরবর্তী পদক্ষেপ কোনটি?`,
         options: [
-          "সাথে সাথে এই চ্যাপ্টারের ৫টি NTA-প্যাটার্ন প্রশ্ন সলভ করে ১-পেজ ব্রেইন শিট আপডেট করা",
+          "সাথে সাথে এই চ্যাপ্টারের NTA-প্যাটার্ন প্রশ্ন সলভ করে ১-পেজ ব্রেইন শিট আপডেট করা",
           "ভিডিও শেষ করেই YouTube Shorts বা অন্য ট্যাবে ব্রেক নেওয়া",
           "কোনো প্রশ্ন সলভ না করে পরের চ্যাপ্টারে চলে যাওয়া",
           "রিভিশন ছাড়া পরীক্ষার আগের দিন পর্যন্ত রেখে দেওয়া",

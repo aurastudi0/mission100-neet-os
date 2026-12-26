@@ -2,9 +2,15 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getTodayIST, getDateLockReasonIST } from "@/lib/dateLock";
-import { SESSION_COOKIE_NAME, timingSafeEqualStr, verifySessionToken } from "@/lib/auth";
+import {
+  getExpectedCredentials,
+  SESSION_COOKIE_NAME,
+  timingSafeEqualStr,
+  verifySessionToken,
+} from "@/lib/auth";
 import {
   parseRaptorDayState,
+  type RaptorActivityLogItem,
   type RaptorDayState,
   type RaptorGateRecord,
 } from "@/lib/raptorEngine";
@@ -43,8 +49,16 @@ async function isAuthorized(req: NextRequest): Promise<boolean> {
   if (await verifySessionToken(cookieToken)) return true;
 
   const providedKey = req.headers.get("x-raptor-key")?.trim();
-  const expectedKey = process.env.RAPTOR_SYNC_KEY?.trim();
-  if (providedKey && expectedKey && timingSafeEqualStr(providedKey, expectedKey)) {
+  if (!providedKey) return false;
+
+  const customSyncKey = process.env.RAPTOR_SYNC_KEY?.trim();
+  if (customSyncKey && timingSafeEqualStr(providedKey, customSyncKey)) {
+    return true;
+  }
+
+  // Allow owner's existing Mission 100 login password as zero-config Sync Key
+  const ownerPassword = getExpectedCredentials().password;
+  if (ownerPassword && timingSafeEqualStr(providedKey, ownerPassword)) {
     return true;
   }
 
@@ -95,9 +109,12 @@ interface TelemetryPostBody {
   activeChapter?: string | null;
   activeVideoTitle?: string | null;
   studyMinutes?: number;
+  onlineStudyMinutes?: number;
+  offlineStudyMinutes?: number;
   driftMinutes?: number;
   shortsBlocked?: number;
-  source?: "extension" | "webapp";
+  source?: "extension" | "windows_agent" | "webapp";
+  recentActivities?: RaptorActivityLogItem[];
   gateResult?: {
     id?: string;
     chapter: string;
@@ -110,6 +127,37 @@ interface TelemetryPostBody {
     xpEarned: number;
     passed: boolean;
   };
+}
+
+function mergeActivities(
+  prevList: RaptorActivityLogItem[],
+  incoming: RaptorActivityLogItem[] | undefined
+): RaptorActivityLogItem[] {
+  if (!Array.isArray(incoming) || incoming.length === 0) return prevList;
+  const map = new Map<string, RaptorActivityLogItem>();
+  for (const item of prevList) {
+    map.set(`${item.mode}:${item.app}:${item.title}`.toLowerCase(), item);
+  }
+  for (const raw of incoming) {
+    if (!raw || typeof raw !== "object") continue;
+    const app = String(raw.app || "Study App").trim().slice(0, 60);
+    const title = String(raw.title || app).trim().slice(0, 120);
+    const mode: RaptorActivityLogItem["mode"] =
+      raw.mode === "offline" || raw.mode === "drift" ? raw.mode : "online";
+    const mins = Math.max(0, Math.round(Number(raw.minutes) || 0));
+    const key = `${mode}:${app}:${title}`.toLowerCase();
+    const prev = map.get(key);
+    map.set(key, {
+      app,
+      title,
+      mode,
+      minutes: prev ? Math.max(prev.minutes, mins) : mins,
+      updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
+    });
+  }
+  return Array.from(map.values())
+    .sort((a, b) => b.minutes - a.minutes)
+    .slice(0, 10);
 }
 
 export async function POST(req: NextRequest) {
@@ -140,6 +188,26 @@ export async function POST(req: NextRequest) {
     );
 
     const nowISO = new Date().toISOString();
+    const nextOnline =
+      typeof body.onlineStudyMinutes === "number" && Number.isFinite(body.onlineStudyMinutes)
+        ? Math.max(prev.telemetry.onlineStudyMinutes, Math.round(body.onlineStudyMinutes))
+        : body.source === "extension" && typeof body.studyMinutes === "number" && Number.isFinite(body.studyMinutes)
+        ? Math.max(prev.telemetry.onlineStudyMinutes, Math.round(body.studyMinutes))
+        : prev.telemetry.onlineStudyMinutes;
+
+    const nextOffline =
+      typeof body.offlineStudyMinutes === "number" && Number.isFinite(body.offlineStudyMinutes)
+        ? Math.max(prev.telemetry.offlineStudyMinutes, Math.round(body.offlineStudyMinutes))
+        : prev.telemetry.offlineStudyMinutes;
+
+    const nextTotalStudy = Math.max(
+      prev.telemetry.studyMinutes,
+      typeof body.studyMinutes === "number" && Number.isFinite(body.studyMinutes)
+        ? Math.round(body.studyMinutes)
+        : 0,
+      nextOnline + nextOffline
+    );
+
     const nextState: RaptorDayState = {
       ...prev,
       clearedGateIds: [...prev.clearedGateIds],
@@ -153,10 +221,9 @@ export async function POST(req: NextRequest) {
           typeof body.activeVideoTitle === "string" && body.activeVideoTitle.trim()
             ? body.activeVideoTitle.trim().slice(0, 180)
             : prev.telemetry.activeVideoTitle,
-        studyMinutes:
-          typeof body.studyMinutes === "number" && Number.isFinite(body.studyMinutes)
-            ? Math.max(prev.telemetry.studyMinutes, Math.round(body.studyMinutes))
-            : prev.telemetry.studyMinutes,
+        studyMinutes: nextTotalStudy,
+        onlineStudyMinutes: nextOnline,
+        offlineStudyMinutes: nextOffline,
         driftMinutes:
           typeof body.driftMinutes === "number" && Number.isFinite(body.driftMinutes)
             ? Math.max(prev.telemetry.driftMinutes, Math.round(body.driftMinutes))
@@ -165,8 +232,14 @@ export async function POST(req: NextRequest) {
           typeof body.shortsBlocked === "number" && Number.isFinite(body.shortsBlocked)
             ? Math.max(prev.telemetry.shortsBlocked, Math.round(body.shortsBlocked))
             : prev.telemetry.shortsBlocked,
+        recentActivities: mergeActivities(prev.telemetry.recentActivities, body.recentActivities),
         lastSyncedAt: nowISO,
-        source: body.source === "extension" ? "extension" : prev.telemetry.source,
+        source:
+          body.source === "windows_agent"
+            ? "windows_agent"
+            : body.source === "extension"
+            ? "extension"
+            : prev.telemetry.source,
       },
       updatedAt: nowISO,
     };
@@ -212,7 +285,7 @@ export async function POST(req: NextRequest) {
         lecture_id: lectureId,
         schedule_date: todayIST,
         custom_start_24: "08:00",
-        is_completed: nextState.clearedGateIds.length > 0,
+        is_completed: nextState.clearedGateIds.length > 0 || nextState.telemetry.studyMinutes >= 20,
         is_custom_block: false,
         custom_sub_subject: "RAPTOR-3 Engine",
         custom_chapter: JSON.stringify(nextState),

@@ -426,14 +426,59 @@ export function Raptor3EngineSheet({
                   </p>
                 </div>
                 <div className="rounded-xl bg-black/30 border border-white/[0.07] px-2.5 py-2">
-                  <p className="text-[9.5px] font-mono uppercase text-zinc-400">Ext. Shield</p>
-                  <p className="text-[14px] font-bold text-orange-300 mt-0.5">
-                    {raptorState.telemetry.studyMinutes}m · {raptorState.telemetry.shortsBlocked} blk
+                  <p className="text-[9.5px] font-mono uppercase text-zinc-400">Online + Offline</p>
+                  <p className="text-[13.5px] font-bold text-orange-300 mt-0.5">
+                    {raptorState.telemetry.onlineStudyMinutes}m + {raptorState.telemetry.offlineStudyMinutes}m
                   </p>
                 </div>
               </div>
 
               <p className="text-[11.5px] text-zinc-300 leading-relaxed">{flight.recoveryNote}</p>
+
+              {/* All-Laptop Live Activity Feed (Online + Offline + Extension Sync) */}
+              {(raptorState.telemetry.recentActivities.length > 0 || raptorState.telemetry.lastSyncedAt) && (
+                <div className="rounded-xl bg-black/35 border border-white/[0.08] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-300">
+                      Laptop Auto-Tracker (Online & Offline)
+                    </span>
+                    <span className="text-[9.5px] font-mono text-zinc-400">
+                      {raptorState.telemetry.shortsBlocked} Shorts blk
+                      {raptorState.telemetry.lastSyncedAt
+                        ? ` · Synced ${new Date(raptorState.telemetry.lastSyncedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                        : ""}
+                    </span>
+                  </div>
+                  {raptorState.telemetry.recentActivities.length > 0 && (
+                    <div className="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                      {raptorState.telemetry.recentActivities.slice(0, 6).map((act, i) => (
+                        <div
+                          key={`${act.app}-${act.title}-${i}`}
+                          className="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg bg-white/[0.03]"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold shrink-0 ${
+                                act.mode === "offline"
+                                  ? "bg-emerald-500/20 text-emerald-300"
+                                  : act.mode === "drift"
+                                  ? "bg-rose-500/20 text-rose-300"
+                                  : "bg-cyan-500/20 text-cyan-300"
+                              }`}
+                            >
+                              {act.mode.toUpperCase()}
+                            </span>
+                            <span className="text-zinc-200 truncate">{act.title}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-zinc-400 shrink-0">
+                            {act.minutes}m
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {raptorState.telemetry.activeChapter && (
                 <div className="rounded-xl bg-cyan-500/10 border border-cyan-400/25 px-3 py-2 flex items-center justify-between gap-2">
