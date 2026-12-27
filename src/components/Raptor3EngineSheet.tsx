@@ -17,6 +17,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { DppAnalyzerCard } from "@/components/DppAnalyzerCard";
 import {
   buildGeminiProNeetPrompt,
   computeRaptorFlightTelemetry,
@@ -602,6 +603,7 @@ export function Raptor3EngineSheet({
         {/* === TAB 2: BOSS GATE (GEMINI PRO BRIDGE + UPLOAD/PASTE + QUIZ ARENA) === */}
         {tab === "gate" && (
           <div className="space-y-3">
+            <DppAnalyzerCard defaultChapter={targetChapter} defaultSubject={targetSubject} />
             {/* Hidden .json upload input */}
             <input
               ref={fileInputRef}

@@ -41,7 +41,8 @@ import { getSubjectTheme, SubjectArtwork } from "@/components/SubjectArtwork";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { QuickCheckInModal } from "@/components/QuickCheckInModal";
-import { AmbientCornerSpindles } from "@/components/AmbientCornerSpindles";
+import { MaaDurgaWatermark, TrishulBrandLogo } from "@/components/MaaDurgaWatermark";
+import { VisionBoardCard } from "@/components/VisionBoardCard";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
@@ -1287,8 +1288,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         aria-hidden="true"
         className="pointer-events-none select-none fixed inset-0 -z-10 overflow-hidden"
       >
-        <div className="aurora-starfield-grid absolute inset-0 opacity-90" />
-        <AmbientCornerSpindles stage={thermalTheme.stage} />
+        <MaaDurgaWatermark />
         <div
           className="aurora-orb-a absolute -top-28 -left-24 w-[480px] h-[480px] sm:w-[680px] sm:h-[680px] rounded-full blur-3xl transition-all duration-1000"
           style={{ background: thermalTheme.ambientOrbA }}
@@ -1376,9 +1376,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       ) : (
         <header className="aurora-glass rounded-full border border-white/[0.11] px-4 py-2 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-white/[0.09] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] flex items-center justify-center font-semibold text-xs text-white">
-              M1
-            </div>
+            <TrishulBrandLogo size="sm" />
             <div className="flex items-center gap-2.5">
               <h1 className="font-semibold text-sm tracking-[-0.02em] text-white">
                 Yakeen 3.0
@@ -2679,7 +2677,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       />
 
       {/* 3-SLOT FITNESS 2D PROOF CARDS (Gym · Run · Walking) + STUDY MULTI-PHOTO WALL */}
-      <section className="w-full max-w-[860px] mx-auto pt-2 pb-4">
+      <section className="w-full max-w-[960px] mx-auto pt-2 pb-4 space-y-4">
+        <VisionBoardCard />
         <FitnessAndStudyProofs
           selectedDate={selectedDate}
           dateStatus={dateStatus}

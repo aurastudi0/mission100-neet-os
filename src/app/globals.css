@@ -396,3 +396,113 @@ body {
     animation: none;
   }
 }
+
+/* ========================================================================== */
+/* v15.0 EDITORIAL YOUTUBE × ACHARYAPRAHSANT (Warm Alabaster · Olive · Red)   */
+/* ========================================================================== */
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, serif;
+}
+
+html[data-theme="v15-light"] {
+  color-scheme: light;
+  --apple-bg: #FAF9F6;
+  --apple-text: #18181B;
+  --apple-muted: #5A5D54;
+  --olive-900: #2C3618;
+  --olive-700: #4A5D23;
+  --olive-100: #EEF1E6;
+  --crimson-600: #CC1D24;
+  --border-warm: #E6E4DC;
+  --yt-ease: cubic-bezier(0.05, 0, 0, 1);
+}
+
+html[data-theme="v15-light"] body {
+  background-color: #FAF9F6 !important;
+  background-image: none !important;
+  color: #18181B !important;
+}
+
+html[data-theme="v15-light"] .v15-card {
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid #E6E4DC;
+}
+
+html[data-theme="v15-light"] .aurora-glass,
+html[data-theme="v15-light"] .aurora-phone-glass {
+  background: rgba(255, 255, 255, 0.94) !important;
+  backdrop-filter: blur(22px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(140%) !important;
+  border-color: #E6E4DC !important;
+  box-shadow: 0 16px 38px -14px rgba(44, 54, 24, 0.14), 0 2px 6px rgba(0, 0, 0, 0.04) !important;
+  color: #18181B !important;
+}
+
+html[data-theme="v15-light"] .apple-pill-surface {
+  background: #F2F1EC !important;
+  border: 1px solid #E6E4DC !important;
+  box-shadow: none !important;
+  color: #18181B !important;
+}
+
+html[data-theme="v15-light"] .aurora-card-2d {
+  transition: transform 200ms var(--yt-ease), box-shadow 200ms var(--yt-ease), border-color 180ms ease;
+}
+
+html[data-theme="v15-light"] .aurora-card-2d:hover {
+  transform: translate3d(0, -3px, 0);
+  border-color: rgba(74, 93, 35, 0.35) !important;
+}
+
+/* Crisp Editorial Contrast Bridge for Inherited Dark Utility Classes */
+html[data-theme="v15-light"] .text-white {
+  color: #18181B;
+}
+html[data-theme="v15-light"] .bg-\[\#CC1D24\] .text-white,
+html[data-theme="v15-light"] .bg-\[\#4A5D23\] .text-white,
+html[data-theme="v15-light"] .bg-\[\#2C3618\] .text-white,
+html[data-theme="v15-light"] button.bg-\[\#CC1D24\],
+html[data-theme="v15-light"] button.bg-\[\#4A5D23\],
+html[data-theme="v15-light"] button.bg-\[\#2C3618\],
+html[data-theme="v15-light"] .v15-keep-white,
+html[data-theme="v15-light"] .v15-keep-white * {
+  color: #FFFFFF !important;
+}
+html[data-theme="v15-light"] .text-zinc-100,
+html[data-theme="v15-light"] .text-zinc-200 {
+  color: #18181B;
+}
+html[data-theme="v15-light"] .text-zinc-300,
+html[data-theme="v15-light"] .text-zinc-400,
+html[data-theme="v15-light"] .text-white\/60,
+html[data-theme="v15-light"] .text-white\/50,
+html[data-theme="v15-light"] .text-white\/70 {
+  color: #5A5D54;
+}
+html[data-theme="v15-light"] .border-white\/\[0\.08\],
+html[data-theme="v15-light"] .border-white\/\[0\.1\],
+html[data-theme="v15-light"] .border-white\/\[0\.12\],
+html[data-theme="v15-light"] .border-white\/\[0\.14\],
+html[data-theme="v15-light"] .border-white\/\[0\.15\],
+html[data-theme="v15-light"] .border-white\/\[0\.16\] {
+  border-color: #E6E4DC !important;
+}
+html[data-theme="v15-light"] .bg-white\/\[0\.03\],
+html[data-theme="v15-light"] .bg-white\/\[0\.04\],
+html[data-theme="v15-light"] .bg-white\/\[0\.05\],
+html[data-theme="v15-light"] .bg-white\/\[0\.06\],
+html[data-theme="v15-light"] .bg-white\/\[0\.08\],
+html[data-theme="v15-light"] .bg-white\/\[0\.09\] {
+  background-color: #F2F1EC !important;
+}
+html[data-theme="v15-light"] .ruled-diary-paper {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    rgba(74, 93, 35, 0.14) 31px,
+    rgba(74, 93, 35, 0.14) 32px
+  ) !important;
+}
