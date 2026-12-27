@@ -183,6 +183,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
 
+      if (msg.type === "ANALYZE_LIVE_AUDIO") {
+        const key = await getSyncKey();
+        if (!key) {
+          sendResponse({ ok: false, error: "Set Sync Key in popup first" });
+          return;
+        }
+        const res = await fetch(`${API_BASE}/api/auto-timeline`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Raptor-Key": key,
+          },
+          body: JSON.stringify(msg.payload || {}),
+        });
+        const data = await res.json();
+        sendResponse(data);
+        return;
+      }
+
       if (msg.type === "AI_RENAME_TIMELINE") {
         const key = await getSyncKey();
         if (!key) {

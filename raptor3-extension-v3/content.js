@@ -13,6 +13,169 @@
   let availableBanks = [];
   let aiRenaming = false;
   const autoRenamedTimelines = new Set();
+  let liveAudioListening = false;
+  let liveAudioStatus = "🎙 Live AI Audio Ready";
+  let lastAudioAnalyzeAt = 0;
+  let lastDetectedSubtopic = "";
+
+  function recordAudioChunkFromVideo(vid, ms = 16000) {
+    return new Promise((resolve) => {
+      try {
+        const cap =
+          typeof vid.captureStream === "function"
+            ? vid.captureStream()
+            : typeof vid.mozCaptureStream === "function"
+            ? vid.mozCaptureStream()
+            : null;
+        if (!cap) {
+          resolve({ ok: false, reason: "captureStream unsupported" });
+          return;
+        }
+        const audioTracks = cap.getAudioTracks();
+        if (!audioTracks || audioTracks.length === 0) {
+          resolve({ ok: false, reason: "No audio track (unmute video)" });
+          return;
+        }
+        const audioOnlyStream = new MediaStream(audioTracks);
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+        const rec = mimeType
+          ? new MediaRecorder(audioOnlyStream, { mimeType, audioBitsPerSecond: 32000 })
+          : new MediaRecorder(audioOnlyStream);
+        const chunks = [];
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        rec.onerror = () => resolve({ ok: false, reason: "Recorder error" });
+        rec.onstop = () => {
+          const blob = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+          if (blob.size < 400) {
+            resolve({ ok: false, reason: "Silent clip" });
+            return;
+          }
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const s = typeof reader.result === "string" ? reader.result : "";
+            const i = s.indexOf(",");
+            resolve({
+              ok: true,
+              audioBase64: i >= 0 ? s.slice(i + 1) : s,
+              mimeType: (rec.mimeType || "audio/webm").split(";")[0],
+            });
+          };
+          reader.onerror = () => resolve({ ok: false, reason: "Read error" });
+          reader.readAsDataURL(blob);
+        };
+        rec.start();
+        setTimeout(() => {
+          try {
+            if (rec.state !== "inactive") rec.stop();
+          } catch {
+            resolve({ ok: false, reason: "Stop error" });
+          }
+        }, ms);
+      } catch (err) {
+        resolve({ ok: false, reason: (err && err.message) || "Audio capture blocked" });
+      }
+    });
+  }
+
+  async function runLiveAudioTimelineSample(vid) {
+    if (liveAudioListening || !currentVideoIsStudy || !currentVideoMeta || !vid || vid.paused || vid.muted) {
+      return;
+    }
+    liveAudioListening = true;
+    lastAudioAnalyzeAt = Date.now();
+    liveAudioStatus = "🎙 Listening to teacher (16s)...";
+    renderSlidingPanelContent();
+
+    try {
+      const sampleStartSec = Math.max(0, Math.floor(vid.currentTime || 0));
+      const rec = await recordAudioChunkFromVideo(vid, 16000);
+      if (!rec.ok || !rec.audioBase64) {
+        liveAudioStatus = `🎙 ${rec.reason || "Waiting for audio"}`;
+        return;
+      }
+      liveAudioStatus = "🧠 Gemini detecting live subtopic...";
+      renderSlidingPanelContent();
+
+      const bankSubs =
+        activeBank && Array.isArray(activeBank.questions)
+          ? Array.from(new Set(activeBank.questions.map((q) => q.subtopic).filter(Boolean)))
+          : [];
+      const alreadyCovered = activeMarkers.map((m) => m.subtopic).filter(Boolean);
+
+      const resp = await chrome.runtime.sendMessage({
+        type: "ANALYZE_LIVE_AUDIO",
+        payload: {
+          audioBase64: rec.audioBase64,
+          mimeType: rec.mimeType || "audio/webm",
+          subject: activeBank ? activeBank.subject : "Physics",
+          chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+          subtopics: bankSubs,
+          currentSec: sampleStartSec,
+          alreadyCoveredSubtopics: alreadyCovered,
+        },
+      });
+
+      if (resp && resp.ok && resp.detectedSubtopic && (resp.confidence || 0) >= 0.5) {
+        const sub = String(resp.detectedSubtopic).trim();
+        const isDuplicate = activeMarkers.some(
+          (m) =>
+            m.subtopic.toLowerCase() === sub.toLowerCase() ||
+            Math.abs(m.timeSec - sampleStartSec) < 35
+        );
+        liveAudioStatus = `🎙 Live: ${sub}`;
+        if (!isDuplicate && sub.toLowerCase() !== lastDetectedSubtopic.toLowerCase()) {
+          lastDetectedSubtopic = sub;
+          const newMarker = {
+            timeSec: sampleStartSec,
+            subtopic: sub,
+            source: "ai_audio",
+            summary: resp.summary || "",
+          };
+          activeMarkers = [...activeMarkers, newMarker].sort((a, b) => a.timeSec - b.timeSec);
+          const durSec = Number.isFinite(vid.duration) ? Math.round(vid.duration) : 0;
+          void chrome.runtime.sendMessage({
+            type: "SAVE_PERMANENT_TIMELINE",
+            payload: {
+              ...currentVideoMeta,
+              subject: activeBank ? activeBank.subject : "Physics",
+              chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+              durationSec: durSec,
+              markers: activeMarkers,
+            },
+          });
+        }
+        // If teacher finished this subtopic and Q-Bank is linked, trigger quiz immediately!
+        if (resp.topicFinished && activeBank && !gateOpen && Date.now() - lastGateClosedAt >= 18000) {
+          const trigKey = `${currentTimelineId}:live:${sub.toLowerCase()}`;
+          if (!triggeredKeys.has(trigKey)) {
+            triggeredKeys.add(trigKey);
+            const pool = pickQuestionsForSubtopic(sub, 5);
+            if (pool.length > 0) {
+              pool.forEach((q) => askedQuestionIds.add(q.id));
+              if (IS_YOUTUBE && !youtubeAutoGateEnabled) {
+                showNonBlockingYouTubePill(sub, pool, vid);
+              } else {
+                showQuizGateOverlay(sub, pool, vid);
+              }
+            }
+          }
+        }
+      } else {
+        liveAudioStatus = resp && resp.summary ? `🎙 ${resp.summary}` : "🎙 Listening live...";
+      }
+    } catch {
+      liveAudioStatus = "🎙 Live AI Audio Ready";
+    } finally {
+      liveAudioListening = false;
+      renderSlidingPanelContent();
+    }
+  }
 
   function markersNeedAiRename(markers) {
     if (!Array.isArray(markers) || markers.length === 0) return false;
@@ -309,18 +472,8 @@
         }));
       }
     }
-    // Clean 10-minute focus checkpoints when no bank/slides exist yet
-    const stepSec = durationSec > 5400 ? 900 : 600;
-    const markers = [];
-    for (let t = stepSec; t < durationSec - 60; t += stepSec) {
-      const idx = markers.length + 1;
-      markers.push({
-        timeSec: t,
-        subtopic: `Checkpoint ${idx} (${Math.round(t / 60)}m)`,
-        source: "auto_interval",
-      });
-    }
-    return markers.slice(0, 24);
+    // Real-time AI audio listener builds exact spoken timestamps live (no fake 15-min intervals)
+    return [];
   }
 
   let savedVedstudyRealTimelineFor = "";
@@ -469,11 +622,10 @@
                 `;
               })
               .join("")
-          : `<div style="padding:14px;text-align:center;color:#5A5D54;font-size:12px;line-height:1.5;">${
-              IS_VEDSTUDY && activeMarkers.length === 0
-                ? "Open Vedstudy's <strong>⋮ → Timeline</strong> once to auto-import all exact slides permanently!"
-                : "No checkpoints found for this filter."
-            }</div>`;
+          : `<div style="padding:14px;text-align:center;color:#5A5D54;font-size:12px;line-height:1.55;">
+              <div style="font-weight:700;color:#2C3618;margin-bottom:4px;">${escapeHtml(liveAudioStatus)}</div>
+              Play video with sound — Gemini AI listens to the teacher and creates real-time timestamps automatically (just like Offline Player)!
+            </div>`;
 
       bodyHtml = `
         <div style="padding:10px 14px;border-bottom:1px solid #E6E4DC;background:#FAF9F6;">
@@ -1354,6 +1506,21 @@
           }
         }
       }
+    }
+
+    // Real-time AI Audio Timestamp Engine (same as Offline Video StudyPlayerStudio!)
+    if (
+      currentVideoIsStudy &&
+      currentVideoMeta &&
+      !vid.paused &&
+      !vid.muted &&
+      !gateOpen &&
+      !liveAudioListening &&
+      Number.isFinite(vid.currentTime) &&
+      vid.currentTime >= 5 &&
+      Date.now() - lastAudioAnalyzeAt >= 42000
+    ) {
+      void runLiveAudioTimelineSample(vid);
     }
 
     if (panelOpen && panelTab === "timeline") {

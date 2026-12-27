@@ -26,7 +26,11 @@ export async function middleware(req: NextRequest) {
 
   // Allow Raptor-3 Chrome Extension & Windows Agent CORS preflight / key-authenticated calls
   if (
-    (pathname === "/api/raptor-telemetry" || pathname === "/api/raptor-packs") &&
+    (pathname === "/api/raptor-telemetry" ||
+      pathname === "/api/raptor-packs" ||
+      pathname === "/api/auto-timeline" ||
+      pathname === "/api/lecture-timeline" ||
+      pathname === "/api/lecture-timeline/rename-ai") &&
     (req.method === "OPTIONS" || req.headers.has("x-raptor-key"))
   ) {
     return NextResponse.next();
