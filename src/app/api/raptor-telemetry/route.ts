@@ -171,6 +171,26 @@ function mergeActivities(
 }
 
 
+async function fetchYouTubeOfficialTitle(ytId: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(
+        `https://www.youtube.com/watch?v=${ytId}`
+      )}&format=json`,
+      { signal: controller.signal, cache: "no-store" }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { title?: string };
+    const t = typeof data?.title === "string" ? data.title.trim() : "";
+    return t.length >= 3 ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 function extractYouTubeIdFromUrlOrRaw(videoId?: string, videoUrl?: string): string | null {
   if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId.trim())) {
     return videoId.trim();
@@ -376,20 +396,41 @@ export async function POST(req: NextRequest) {
     let autoMatched: ReturnType<typeof matchActiveSessionToLecture> | null = null;
     let skippedNonStudy = false;
     if (body.activeSession && typeof body.activeSession.title === "string" && body.activeSession.title.trim()) {
-      if (isNonStudyOrSongSession(body.activeSession.title, body.activeSession.videoUrl)) {
+      const ytId = extractYouTubeIdFromUrlOrRaw(
+        body.activeSession.videoId,
+        body.activeSession.videoUrl
+      );
+
+      // Ground-truth YouTube title via oEmbed so YouTube SPA stale document.title can NEVER cause title/thumbnail mismatch
+      let resolvedTitle = body.activeSession.title.trim();
+      if (ytId) {
+        const cachedForYt = Object.values(nextState.telemetry.lectureProgress || {}).find(
+          (p) => p && p.videoId === ytId && p.title
+        );
+        if (cachedForYt?.title) {
+          resolvedTitle = cachedForYt.title;
+        } else {
+          const officialTitle = await fetchYouTubeOfficialTitle(ytId);
+          if (officialTitle) {
+            resolvedTitle = officialTitle;
+          }
+        }
+      }
+
+      const resolvedSession = {
+        ...body.activeSession,
+        title: resolvedTitle,
+      };
+
+      if (isNonStudyOrSongSession(resolvedSession.title, resolvedSession.videoUrl)) {
         skippedNonStudy = true;
       } else {
-      autoMatched = matchActiveSessionToLecture(body.activeSession, todayIST);
+      autoMatched = matchActiveSessionToLecture(resolvedSession, todayIST);
       const prevProg =
         nextState.telemetry.lectureProgress?.[autoMatched.lectureId] ??
         nextState.telemetry.lectureProgress?.[autoMatched.slideLectureId];
       const mergedPct = Math.max(prevProg?.progressPct || 0, autoMatched.progressPct);
       const isNowDone = Boolean(prevProg?.completed) || autoMatched.completed || mergedPct >= 90;
-
-      const ytId = extractYouTubeIdFromUrlOrRaw(
-        body.activeSession.videoId,
-        body.activeSession.videoUrl
-      );
       let thumbnailKey = prevProg?.thumbnailKey;
       let thumbnailUrl = prevProg?.thumbnailUrl || body.activeSession.thumbnailUrl;
 
@@ -423,6 +464,7 @@ export async function POST(req: NextRequest) {
         updatedAt: nowISO,
       };
 
+      nextState.telemetry.activeLectureTitle = autoMatched.chapter;
       if (!nextState.telemetry.lectureProgress) nextState.telemetry.lectureProgress = {};
       nextState.telemetry.lectureProgress[autoMatched.lectureId] = progEntry;
       if (autoMatched.slideLectureId !== autoMatched.lectureId) {

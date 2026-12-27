@@ -141,18 +141,24 @@
 
   function getUniqueVideoMeta() {
     const url = window.location.href;
-    const title = document.title.replace(/\s*-\s*YouTube\s*$/i, "").trim();
+    const docTitle = document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube\s*$/i, "").trim();
     if (IS_YOUTUBE) {
       const m = url.match(/[?&]v=([A-Za-z0-9_-]{11})/);
       if (!m) return null;
+      const vidId = m[1];
+      const activeH1 =
+        document.querySelector(`ytd-watch-flexy[video-id="${vidId}"] h1.ytd-watch-metadata yt-formatted-string`) ||
+        document.querySelector(`ytd-watch-flexy[video-id="${vidId}"] #title h1 yt-formatted-string`);
+      const domTitle = activeH1 && activeH1.textContent ? activeH1.textContent.trim() : "";
+      const title = domTitle || docTitle;
       return {
-        timelineId: `TIMELINE-YT-${m[1]}`,
-        lectureId: `YT-${m[1]}`,
-        videoId: m[1],
-        thumbnailUrl: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`,
+        timelineId: `TIMELINE-YT-${vidId}`,
+        lectureId: `YT-${vidId}`,
+        videoId: vidId,
+        thumbnailUrl: `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
         sourceType: "youtube",
         sourceUrl: url,
-        videoTitle: title,
+        videoTitle: docTitle,
       };
     }
     if (IS_VEDSTUDY) {
@@ -163,7 +169,7 @@
         lectureId: `VED-${h}`,
         sourceType: "vedstudy",
         sourceUrl: cleanRoute,
-        videoTitle: title || "Vedstudy Lecture",
+        videoTitle: docTitle || "Vedstudy Lecture",
       };
     }
     return null;
@@ -203,6 +209,70 @@
     }
     return found.slice(0, 80);
   }
+
+  function scrapeVedstudyTimeline() {
+    if (!IS_VEDSTUDY) return [];
+    const found = [];
+    const seen = new Set();
+
+    // Look for Vedstudy Timeline drawer cards (e.g., "Slide No. 1" + "0:01", "Slide No. 2" + "2:17")
+    const candidates = document.querySelectorAll("div, li, button, a, article");
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (!el || el.id === "mission100-sliding-panel" || el.closest("#mission100-sliding-panel")) continue;
+      const text = (el.innerText || el.textContent || "").trim();
+      if (!text || text.length > 140) continue;
+
+      const slideMatch = text.match(/Slide\s*No\.?\s*(\d{1,3})/i);
+      const timeMatch = text.match(/(\d{1,2}:\d{2}(?::\d{2})?)/);
+      if (slideMatch && timeMatch) {
+        const slideNum = parseInt(slideMatch[1], 10);
+        const sec = parseMMSS(timeMatch[1]);
+        if (sec >= 0 && !seen.has(slideNum)) {
+          seen.add(slideNum);
+          found.push({
+            timeSec: sec,
+            subtopic: `Slide No. ${slideNum}`,
+            source: "vedstudy_timeline",
+          });
+        }
+      }
+    }
+
+    if (found.length > 0) {
+      found.sort((a, b) => a.timeSec - b.timeSec);
+      return found.slice(0, 120);
+    }
+    return [];
+  }
+
+  function buildDurationFallbackMarkers(durationSec, bank) {
+    if (!Number.isFinite(durationSec) || durationSec < 120) return [];
+    if (bank && Array.isArray(bank.questions) && bank.questions.length > 0) {
+      const subs = Array.from(new Set(bank.questions.map((q) => q.subtopic).filter(Boolean)));
+      if (subs.length > 0) {
+        return subs.map((sub, i) => ({
+          timeSec: Math.round(durationSec * Math.min(0.95, (i + 1) / (subs.length + 0.15))),
+          subtopic: sub,
+          source: "auto_split",
+        }));
+      }
+    }
+    // Clean 10-minute focus checkpoints when no bank/slides exist yet
+    const stepSec = durationSec > 5400 ? 900 : 600;
+    const markers = [];
+    for (let t = stepSec; t < durationSec - 60; t += stepSec) {
+      const idx = markers.length + 1;
+      markers.push({
+        timeSec: t,
+        subtopic: `Checkpoint ${idx} (${Math.round(t / 60)}m)`,
+        source: "auto_interval",
+      });
+    }
+    return markers.slice(0, 24);
+  }
+
+  let savedVedstudyRealTimelineFor = "";
 
   function pickQuestionsForSubtopic(subtopic, count = 5) {
     if (!activeBank || !Array.isArray(activeBank.questions) || activeBank.questions.length === 0) {
@@ -335,7 +405,11 @@
                 `;
               })
               .join("")
-          : `<div style="padding:14px;text-align:center;color:#5A5D54;font-size:12px;">No checkpoints found for this filter.</div>`;
+          : `<div style="padding:14px;text-align:center;color:#5A5D54;font-size:12px;line-height:1.5;">${
+              IS_VEDSTUDY && activeMarkers.length === 0
+                ? "Open Vedstudy's <strong>⋮ → Timeline</strong> once to auto-import all exact slides permanently!"
+                : "No checkpoints found for this filter."
+            }</div>`;
 
       bodyHtml = `
         <div style="padding:10px 14px;border-bottom:1px solid #E6E4DC;background:#FAF9F6;">
@@ -1025,18 +1099,16 @@
       return;
     }
 
-    const ytChapters = scrapeYouTubeInbuiltChapters();
+    const ytChapters = IS_YOUTUBE ? scrapeYouTubeInbuiltChapters() : scrapeVedstudyTimeline();
     const vid = document.querySelector("video");
     const durationSec = vid && Number.isFinite(vid.duration) ? Math.round(vid.duration) : 0;
 
     let markersToSave = ytChapters;
-    if (markersToSave.length === 0 && activeBank && activeBank.questions && durationSec > 60) {
-      const subs = Array.from(new Set(activeBank.questions.map((q) => q.subtopic).filter(Boolean)));
-      markersToSave = subs.map((sub, i) => ({
-        timeSec: Math.round(durationSec * Math.min(0.95, (i + 1) / (subs.length + 0.15))),
-        subtopic: sub,
-        source: "auto_split",
-      }));
+    if (IS_VEDSTUDY && markersToSave.length > 0) {
+      savedVedstudyRealTimelineFor = meta.timelineId;
+    }
+    if (markersToSave.length === 0 && durationSec > 120) {
+      markersToSave = buildDurationFallbackMarkers(durationSec, activeBank);
     }
 
     if (markersToSave.length > 0) {
@@ -1116,6 +1188,38 @@
           ended: Boolean(vid.ended),
         },
       });
+    }
+
+    // Live Vedstudy Timeline auto-capture: whenever user opens Vedstudy's ⋮ -> Timeline drawer, capture & permanently save all exact slides!
+    if (IS_VEDSTUDY && currentVideoIsStudy && currentVideoMeta) {
+      if (savedVedstudyRealTimelineFor !== currentVideoMeta.timelineId) {
+        const vedSlides = scrapeVedstudyTimeline();
+        if (vedSlides.length > 0) {
+          savedVedstudyRealTimelineFor = currentVideoMeta.timelineId;
+          activeMarkers = vedSlides;
+          const durSec = Number.isFinite(vid.duration) ? Math.round(vid.duration) : 0;
+          void chrome.runtime.sendMessage({
+            type: "SAVE_PERMANENT_TIMELINE",
+            payload: {
+              ...currentVideoMeta,
+              subject: activeBank ? activeBank.subject : "General",
+              chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+              durationSec: durSec,
+              markers: vedSlides,
+            },
+          });
+          ensureSlidingPanelMounted();
+          renderSlidingPanelContent();
+        } else if (activeMarkers.length === 0 && Number.isFinite(vid.duration) && vid.duration > 120) {
+          // Late-loaded video duration -> populate fallback checkpoints immediately so panel is never 0
+          const fallback = buildDurationFallbackMarkers(Math.round(vid.duration), activeBank);
+          if (fallback.length > 0) {
+            activeMarkers = fallback;
+            ensureSlidingPanelMounted();
+            renderSlidingPanelContent();
+          }
+        }
+      }
     }
 
     if (panelOpen && panelTab === "timeline") {
