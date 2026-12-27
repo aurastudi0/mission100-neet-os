@@ -763,18 +763,22 @@ export function deduplicateQuestions(
           q.wrongCount;
 
         if (incomingScore > existingScore) {
+          const prevItem = kept[i];
+          const prevBest = prevItem.bestSolveTimeSec;
+          const nextBest = q.bestSolveTimeSec;
+          const mergedBest =
+            typeof prevBest === "number" && typeof nextBest === "number"
+              ? Math.min(prevBest, nextBest)
+              : nextBest ?? prevBest;
           kept[i] = {
             ...q,
-            isImportant: kept[i].isImportant || q.isImportant,
-            wrongCount: Math.max(kept[i].wrongCount, q.wrongCount),
-            solvedCount: Math.max(kept[i].solvedCount, q.solvedCount),
-            lastSolveTimeSec: q.lastSolveTimeSec ?? kept[i].lastSolveTimeSec,
-            bestSolveTimeSec:
-              kept[i].bestSolveTimeSec && q.bestSolveTimeSec
-                ? Math.min(kept[i].bestSolveTimeSec, q.bestSolveTimeSec)
-                : q.bestSolveTimeSec ?? kept[i].bestSolveTimeSec,
+            isImportant: prevItem.isImportant || q.isImportant,
+            wrongCount: Math.max(prevItem.wrongCount, q.wrongCount),
+            solvedCount: Math.max(prevItem.solvedCount, q.solvedCount),
+            lastSolveTimeSec: q.lastSolveTimeSec ?? prevItem.lastSolveTimeSec,
+            bestSolveTimeSec: mergedBest,
             totalSolveTimeSec:
-              (kept[i].totalSolveTimeSec ?? 0) + (q.totalSolveTimeSec ?? 0) || undefined,
+              (prevItem.totalSolveTimeSec ?? 0) + (q.totalSolveTimeSec ?? 0) || undefined,
           };
           keptKeys[i] = key;
           keptTokens[i] = tokens;
