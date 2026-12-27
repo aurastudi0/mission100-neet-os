@@ -8,7 +8,12 @@ import {
   timingSafeEqualStr,
   verifySessionToken,
 } from "@/lib/auth";
-import { matchActiveSessionToLecture, type IncomingActiveSession } from "@/lib/autoLectureMatch";
+import {
+  isNonStudyOrSongSession,
+  matchActiveSessionToLecture,
+  type IncomingActiveSession,
+} from "@/lib/autoLectureMatch";
+import { uploadMediaAssetDirect } from "@/lib/b2";
 import {
   parseRaptorDayState,
   type RaptorLectureProgress,
@@ -163,6 +168,59 @@ function mergeActivities(
     .slice(0, 10);
 }
 
+
+function extractYouTubeIdFromUrlOrRaw(videoId?: string, videoUrl?: string): string | null {
+  if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId.trim())) {
+    return videoId.trim();
+  }
+  if (!videoUrl) return null;
+  const m = videoUrl.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/);
+  return m && m[1] ? m[1] : null;
+}
+
+async function downloadAndUploadStudyThumbnail(params: {
+  videoId: string | null;
+  thumbnailUrl?: string;
+  todayIST: string;
+}): Promise<{ thumbnailKey?: string; thumbnailUrl?: string }> {
+  const candidates: string[] = [];
+  if (params.videoId) {
+    candidates.push(`https://i.ytimg.com/vi/${params.videoId}/hqdefault.jpg`);
+    candidates.push(`https://i.ytimg.com/vi/${params.videoId}/mqdefault.jpg`);
+  }
+  if (params.thumbnailUrl && /^https:\/\//i.test(params.thumbnailUrl)) {
+    candidates.push(params.thumbnailUrl);
+  }
+  if (candidates.length === 0) return {};
+
+  for (const url of candidates) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeout);
+      if (!res.ok) continue;
+      const arr = await res.arrayBuffer();
+      if (arr.byteLength < 1024 || arr.byteLength > 2 * 1024 * 1024) continue;
+      const contentType = (res.headers.get("content-type") || "image/jpeg").split(";")[0].trim();
+      const safeMime =
+        contentType === "image/png" || contentType === "image/webp" ? contentType : "image/jpeg";
+      const { objectKey } = await uploadMediaAssetDirect({
+        userId: "mission100-owner",
+        dateISO: params.todayIST,
+        folder: "study",
+        tag: `yt-thumb-${params.videoId || "lecture"}`,
+        contentType: safeMime,
+        body: Buffer.from(arr),
+      });
+      return { thumbnailKey: objectKey, thumbnailUrl: url };
+    } catch {
+      // Try next fallback URL
+    }
+  }
+  return { thumbnailUrl: candidates[0] };
+}
+
 export async function POST(req: NextRequest) {
   const headers = buildCorsHeaders(req.headers.get("origin"));
   if (!(await isAuthorized(req))) {
@@ -283,12 +341,44 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Clean any accidental song entries from today's lectureProgress map
+    if (nextState.telemetry.lectureProgress) {
+      for (const [k, v] of Object.entries(nextState.telemetry.lectureProgress)) {
+        if (v && isNonStudyOrSongSession(v.title, v.videoUrl)) {
+          delete nextState.telemetry.lectureProgress[k];
+        }
+      }
+    }
+
     let autoMatched: ReturnType<typeof matchActiveSessionToLecture> | null = null;
+    let skippedNonStudy = false;
     if (body.activeSession && typeof body.activeSession.title === "string" && body.activeSession.title.trim()) {
+      if (isNonStudyOrSongSession(body.activeSession.title, body.activeSession.videoUrl)) {
+        skippedNonStudy = true;
+      } else {
       autoMatched = matchActiveSessionToLecture(body.activeSession, todayIST);
-      const prevProg = nextState.telemetry.lectureProgress?.[autoMatched.lectureId];
+      const prevProg =
+        nextState.telemetry.lectureProgress?.[autoMatched.lectureId] ??
+        nextState.telemetry.lectureProgress?.[autoMatched.slideLectureId];
       const mergedPct = Math.max(prevProg?.progressPct || 0, autoMatched.progressPct);
       const isNowDone = Boolean(prevProg?.completed) || autoMatched.completed || mergedPct >= 90;
+
+      const ytId = extractYouTubeIdFromUrlOrRaw(
+        body.activeSession.videoId,
+        body.activeSession.videoUrl
+      );
+      let thumbnailKey = prevProg?.thumbnailKey;
+      let thumbnailUrl = prevProg?.thumbnailUrl || body.activeSession.thumbnailUrl;
+
+      if (!thumbnailKey && (ytId || thumbnailUrl)) {
+        const uploaded = await downloadAndUploadStudyThumbnail({
+          videoId: ytId,
+          thumbnailUrl,
+          todayIST,
+        });
+        if (uploaded.thumbnailKey) thumbnailKey = uploaded.thumbnailKey;
+        if (uploaded.thumbnailUrl) thumbnailUrl = uploaded.thumbnailUrl;
+      }
 
       const progEntry: RaptorLectureProgress = {
         lectureId: autoMatched.lectureId,
@@ -297,10 +387,14 @@ export async function POST(req: NextRequest) {
         subject: autoMatched.subject,
         mode: body.activeSession.mode === "offline" ? "offline" : "online",
         progressPct: isNowDone ? 100 : mergedPct,
-        currentSec: autoMatched.currentSec,
-        durationSec: autoMatched.durationSec,
+        currentSec: Math.max(prevProg?.currentSec || 0, autoMatched.currentSec),
+        durationSec: Math.max(prevProg?.durationSec || 0, autoMatched.durationSec),
         isBacklog: autoMatched.isBacklog,
         completed: isNowDone,
+        thumbnailKey,
+        thumbnailUrl,
+        videoUrl: body.activeSession.videoUrl || prevProg?.videoUrl,
+        videoId: ytId || prevProg?.videoId,
         updatedAt: nowISO,
       };
 
@@ -375,6 +469,7 @@ export async function POST(req: NextRequest) {
           { onConflict: "user_id,lecture_id" }
         );
       }
+      }
     }
 
     const { error } = await supabase.from("user_class_overrides").upsert(
@@ -396,7 +491,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400, headers });
     }
 
-    return NextResponse.json({ ok: true, date: todayIST, state: nextState, autoMatched }, { headers });
+    return NextResponse.json({ ok: true, date: todayIST, state: nextState, autoMatched, skippedNonStudy }, { headers });
   } catch (err) {
     console.error("Raptor telemetry POST error:", err);
     return NextResponse.json({ error: "Server error saving telemetry" }, { status: 500, headers });

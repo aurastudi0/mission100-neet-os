@@ -18,7 +18,7 @@ const NON_STUDY_KEYWORDS = [
   "jukebox", "lofi", "lo-fi", "chill beats", "remix", "mashup", "status video",
   "trailer", "teaser", "standup", "comedy", "vlog", "prank", "gaming",
   "bgmi", "valorant", "podcast", "shorts", "arijit", "shreya ghoshal",
-  "coke studio", "bollywood song", "bengali song", "rabindra sangeet"
+  "coke studio", "dewana", "fuad", "bollywood song", "bengali song", "rabindra sangeet"
 ];
 
 const OTHER_STUDY_EXCLUSIONS = [
@@ -195,6 +195,46 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             },
           });
         }
+        sendResponse(data);
+        return;
+      }
+
+      if (msg.type === "SYNC_STUDY_PROGRESS") {
+        const p = msg.payload || {};
+        const verdict = classifyTab(p.videoUrl || "", p.title || "");
+        if (!verdict.isStudy) {
+          sendResponse({ ok: true, skippedNonStudy: true });
+          return;
+        }
+        const key = await getSyncKey();
+        if (!key) {
+          sendResponse({ ok: false, error: "Set Sync Key in popup first" });
+          return;
+        }
+        const res = await fetch(`${API_BASE}/api/raptor-telemetry`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Raptor-Key": key,
+          },
+          body: JSON.stringify({
+            source: "extension",
+            activeVideoTitle: p.title || "",
+            activeChapter: p.chapter || p.title || "",
+            activeSession: {
+              title: p.title || "",
+              mode: "online",
+              videoUrl: p.videoUrl || "",
+              videoId: p.videoId || "",
+              thumbnailUrl: p.thumbnailUrl || "",
+              currentSec: Math.max(0, Math.round(Number(p.currentSec) || 0)),
+              durationSec: Math.max(0, Math.round(Number(p.durationSec) || 0)),
+              progressPct: Math.min(100, Math.max(0, Math.round(Number(p.progressPct) || 0))),
+              ended: Boolean(p.ended),
+            },
+          }),
+        });
+        const data = await res.json();
         sendResponse(data);
         return;
       }

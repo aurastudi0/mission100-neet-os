@@ -53,6 +53,10 @@ export interface RaptorLectureProgress {
   durationSec: number;
   isBacklog: boolean;
   completed: boolean;
+  thumbnailKey?: string;
+  thumbnailUrl?: string;
+  videoUrl?: string;
+  videoId?: string;
   updatedAt: string;
 }
 

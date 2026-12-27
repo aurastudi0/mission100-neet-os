@@ -66,6 +66,7 @@ import {
   type StudyPlayerLectureOption,
 } from "@/components/StudyPlayerStudio";
 import {
+  formatSecToMMSS,
   makeChapterBankId,
   parseChapterBank,
   parseLectureTimeline,
@@ -76,6 +77,7 @@ import {
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
 import { computeThermalTheme } from "@/lib/thermalHeat";
+import { isNonStudyOrSongSession } from "@/lib/autoLectureMatch";
 
 export interface LectureItem {
   id: string;
@@ -1292,7 +1294,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   // v16 User Layout v2: Subject + Search filtered slides for Top Stacked Deck
   const filteredDeckSlides = useMemo<DaySlide[]>(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matched = daySlides.filter((s) => {
+    const studyOnlySlides = daySlides.filter((s) => {
+      if (s.kind === "workout") return true;
+      if (s.lecture.isCustom && isNonStudyOrSongSession(s.lecture.chapter)) return false;
+      return true;
+    });
+    const matched = studyOnlySlides.filter((s) => {
       if (s.kind === "workout") {
         return subjectFilter === "ALL" && !q;
       }
@@ -1305,7 +1312,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         s.lecture.faculty.toLowerCase().includes(q);
       return subOk && qOk;
     });
-    return matched.length > 0 ? matched : daySlides;
+    return matched.length > 0 ? matched : studyOnlySlides;
   }, [daySlides, subjectFilter, searchQuery]);
 
   const safeDeckIdx =
@@ -2176,6 +2183,15 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       const progressPct = lec.isCompleted
                         ? 100
                         : liveProg?.progressPct ?? 0;
+                      const thumbSrc = liveProg?.thumbnailKey
+                        ? `/api/qbank/image?key=${encodeURIComponent(liveProg.thumbnailKey)}`
+                        : liveProg?.thumbnailUrl || null;
+                      const watchedText =
+                        liveProg && liveProg.durationSec > 0
+                          ? `${formatSecToMMSS(liveProg.currentSec)} / ${formatSecToMMSS(
+                              liveProg.durationSec
+                            )}`
+                          : null;
                       const tierLabel = (
                         lec.isCustom
                           ? "CUSTOM"
@@ -2193,9 +2209,21 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                           className="deck-active-card deck-pop overflow-hidden"
                         >
                           <div className="grid grid-cols-1 md:grid-cols-12">
-                            {/* Olive Left Visual Panel */}
+                            {/* Olive Left Visual Panel (Auto-Downloaded YouTube Study Thumbnail + Progress Bar) */}
                             <div className="md:col-span-5 v15-olive-panel bg-gradient-to-br from-[#2C3618] via-[#3A491E] to-[#4A5D23] p-6 text-white flex flex-col justify-between min-h-[235px] relative overflow-hidden">
-                              <div className="flex items-center justify-between gap-2">
+                              {thumbSrc && (
+                                <>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={thumbSrc}
+                                    alt={lec.chapter}
+                                    loading="lazy"
+                                    className="absolute inset-0 w-full h-full object-cover opacity-55"
+                                  />
+                                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/35" />
+                                </>
+                              )}
+                              <div className="relative z-10 flex items-center justify-between gap-2">
                                 <span
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider shadow-sm ${
                                     lec.isCompleted
@@ -2219,27 +2247,27 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                                 </span>
                               </div>
 
-                              <div className="my-4">
+                              <div className="relative z-10 my-4">
                                 <div className="v15-olive-kicker text-[11px] uppercase tracking-[0.14em] font-semibold mb-1.5">
                                   {lec.sub_subject}
                                 </div>
-                                <h1 className="font-editorial text-2xl font-semibold leading-snug text-white">
+                                <h1 className="font-editorial text-2xl font-semibold leading-snug text-white drop-shadow-sm">
                                   {lec.chapter}
                                 </h1>
                               </div>
 
-                              <div className="flex items-center justify-between gap-2 text-xs v15-olive-muted">
+                              <div className="relative z-10 flex items-center justify-between gap-2 text-xs v15-olive-muted">
                                 <span className="flex items-center gap-1.5 truncate">
                                   <UserCheck className="w-3.5 h-3.5 shrink-0" />
                                   <span className="truncate">{lec.faculty}</span>
                                 </span>
                                 <span className="font-semibold text-white shrink-0 tabular-nums">
-                                  {lec.time || lec.effectiveStart}
+                                  {watchedText || lec.time || lec.effectiveStart}
                                 </span>
                               </div>
 
-                              {/* YouTube Red Progress Scrub Bar (Connected to RAPTOR-3 Live Auto-Progress!) */}
-                              <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/20">
+                              {/* YouTube Red Progress Scrub Bar (Connected to Live Study Auto-Progress!) */}
+                              <div className="absolute z-10 bottom-0 left-0 right-0 h-2 bg-white/25">
                                 <div
                                   className="h-full bg-[#CC1D24] transition-all duration-300"
                                   style={{ width: `${Math.max(progressPct, lec.isCompleted ? 100 : 4)}%` }}
@@ -2286,6 +2314,33 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                                 <p className="text-sm text-[#3F4238] leading-relaxed">
                                   {lec.topic || lec.chapter}
                                 </p>
+
+                                {liveProg && liveProg.durationSec > 0 && (
+                                  <div className="mt-3 p-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E4DC] space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                                      <span className="text-[#2C3618] tabular-nums">
+                                        ⏱ Watched {formatSecToMMSS(liveProg.currentSec)} /{" "}
+                                        {formatSecToMMSS(liveProg.durationSec)} ({progressPct}%)
+                                      </span>
+                                      {liveProg.videoUrl && (
+                                        <a
+                                          href={liveProg.videoUrl}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="text-[#CC1D24] hover:underline font-bold"
+                                        >
+                                          Resume Video ↗
+                                        </a>
+                                      )}
+                                    </div>
+                                    <div className="w-full h-2 rounded-full bg-[#E6E4DC] overflow-hidden">
+                                      <div
+                                        className="h-full rounded-full bg-[#CC1D24] transition-all duration-300"
+                                        style={{ width: `${Math.min(100, Math.max(progressPct, 2))}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
 
                                 {!isLocked && (
                                   <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-[#5A5D54]">

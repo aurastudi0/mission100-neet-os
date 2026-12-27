@@ -19,6 +19,59 @@ export interface IncomingActiveSession {
   durationSec?: number;
   progressPct?: number;
   ended?: boolean;
+  videoUrl?: string;
+  videoId?: string;
+  thumbnailUrl?: string;
+}
+
+const SONG_OR_NON_STUDY_PATTERNS: RegExp[] = [
+  /coke\s*studio/i,
+  /dewana/i,
+  /official\s*(music\s*)?video/i,
+  /full\s*song/i,
+  /audio\s*song/i,
+  /lyrical/i,
+  /jukebox/i,
+  /lo[\s-]?fi/i,
+  /chill\s*beats/i,
+  /remix/i,
+  /mashup/i,
+  /status\s*video/i,
+  /bollywood\s*song/i,
+  /bengali\s*song/i,
+  /rabindra\s*sangeet/i,
+  /arijit/i,
+  /shreya\s*ghoshal/i,
+  /standup/i,
+  /comedy/i,
+  /prank/i,
+  /vlog/i,
+  /gaming/i,
+  /bgmi/i,
+  /valorant/i,
+  /trailer/i,
+  /teaser/i,
+  /podcast/i,
+  /music\s*video/i,
+  /season\s*\d+.*\|/i,
+  /fuad\s*x/i,
+];
+
+const POSITIVE_STUDY_PATTERN =
+  /neet|yakeen|physics\s*wallah|pw|ncert|one\s*shot|oneshot|lecture|lec|class\s*1[12]|pyq|dpp|physics|chemistry|biology|botany|zoology|organic|inorganic|kinematics|thermodynamics|electrostat|magnetism|optics|genetics|physiology|body\s*fluid|circulation|breathing|excretory|neural|locomotion|biomolecule|hydrocarbon|isomerism|aldehyde|mr\s*sir|pankaj\s*sir|amit\s*mahajan|tarun\s*sir|samapti|alakh|vedstudy|stream\.testuk\.org/i;
+
+export function isNonStudyOrSongSession(title: string, videoUrl?: string): boolean {
+  const t = (title || "").trim();
+  const u = (videoUrl || "").toLowerCase();
+  if (!t) return true;
+  if (u.includes("stream.testuk.org")) return false;
+  for (const rx of SONG_OR_NON_STUDY_PATTERNS) {
+    if (rx.test(t)) return true;
+  }
+  if (u.includes("youtube.com") || u.includes("youtu.be")) {
+    if (!POSITIVE_STUDY_PATTERN.test(t)) return true;
+  }
+  return false;
 }
 
 export interface MatchedLectureResult {

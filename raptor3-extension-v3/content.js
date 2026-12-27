@@ -15,6 +15,9 @@
   let askedQuestionIds = new Set();
   let lastGateClosedAt = 0;
   let lastVideoTime = -1;
+  let lastProgressSyncAt = 0;
+  let currentVideoIsStudy = false;
+  let currentVideoMeta = null;
   let gateOpen = false;
   let youtubeAutoGateEnabled = true;
   let mutedVideoIds = new Set();
@@ -80,6 +83,8 @@
       return {
         timelineId: `TIMELINE-YT-${m[1]}`,
         lectureId: `YT-${m[1]}`,
+        videoId: m[1],
+        thumbnailUrl: `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`,
         sourceType: "youtube",
         sourceUrl: url,
         videoTitle: title,
@@ -915,12 +920,16 @@
       mutedVideoIds = new Set(cls.settings.mutedVideoIds || []);
     }
 
+    currentVideoMeta = meta;
     if (!cls || !cls.ok || !cls.verdict || !cls.verdict.isStudy) {
+      currentVideoIsStudy = false;
       activeMarkers = [];
       activeBank = null;
       removeSlidingPanel();
       return;
     }
+    currentVideoIsStudy = true;
+    lastProgressSyncAt = 0;
 
     if (IS_YOUTUBE && mutedVideoIds.has(meta.timelineId)) {
       activeMarkers = [];
@@ -1006,6 +1015,35 @@
 
     const vid = document.querySelector("video");
     if (!vid) return;
+
+    // Auto-sync Study Video Thumbnail + Watch Time + Progress % to Mission 100 Server (STUDY ONLY, NEVER SONGS!)
+    if (
+      currentVideoIsStudy &&
+      currentVideoMeta &&
+      Number.isFinite(vid.duration) &&
+      vid.duration > 30 &&
+      (!vid.paused || vid.ended) &&
+      Date.now() - lastProgressSyncAt >= 25000
+    ) {
+      lastProgressSyncAt = Date.now();
+      const curSec = Math.floor(vid.currentTime || 0);
+      const durSec = Math.floor(vid.duration || 0);
+      const pct = durSec > 0 ? Math.min(100, Math.round((curSec / durSec) * 100)) : 0;
+      void chrome.runtime.sendMessage({
+        type: "SYNC_STUDY_PROGRESS",
+        payload: {
+          title: currentVideoMeta.videoTitle,
+          chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+          videoUrl: currentVideoMeta.sourceUrl,
+          videoId: currentVideoMeta.videoId || "",
+          thumbnailUrl: currentVideoMeta.thumbnailUrl || "",
+          currentSec: curSec,
+          durationSec: durSec,
+          progressPct: pct,
+          ended: Boolean(vid.ended),
+        },
+      });
+    }
 
     if (panelOpen && panelTab === "timeline") {
       // Refresh countdown softly without losing search focus
