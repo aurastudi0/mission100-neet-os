@@ -357,7 +357,9 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
   const getDayClasses = useCallback(
     (iso: string): EffectiveLecture[] => {
-      const base = lecturesByDate.get(iso) ?? [];
+      const base = (lecturesByDate.get(iso) ?? []).filter(
+        (c) => overridesById[c.id]?.custom_chapter !== "__HIDDEN_SLIDE__"
+      );
       const custom = customBlocksByDate.get(iso) ?? [];
       return [...base, ...custom]
         .map((c) => {
@@ -849,12 +851,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       notify("Strict Today-Only IST Lock: আজকের তারিখের স্লাইডই ডিলিট করা যাবে");
       return;
     }
-    if (!lec.isCustom) return;
     setDeletingSlideId(lec.id);
     try {
       const qs = new URLSearchParams({
         lectureId: lec.id,
         scheduleDate: selectedDate,
+        isCustom: lec.isCustom ? "true" : "false",
       });
       const res = await fetch(`/api/schedule?${qs.toString()}`, { method: "DELETE" });
       const data = (await res.json()) as { ok?: boolean; error?: string };
@@ -2466,12 +2468,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                                     />
                                   </label>
 
-                                  {lec.isCustom && !isLocked && (
+                                  {!isLocked && (
                                     <button
                                       type="button"
                                       disabled={deletingSlideId === lec.id}
                                       onClick={() => void handleDeleteCustomSlide(lec)}
-                                      title="Delete this custom slide"
+                                      title={lec.isCustom ? "Delete this custom slide" : "Remove this scheduled slide from Today's deck"}
                                       className="px-3.5 py-2 rounded-full bg-[#FDF2F2] hover:bg-[#FCE4E4] border border-[#F5C6C8] text-[#CC1D24] text-xs font-semibold flex items-center gap-1.5 active:scale-95 disabled:opacity-50 transition"
                                     >
                                       <Trash2 className="w-3.5 h-3.5" />

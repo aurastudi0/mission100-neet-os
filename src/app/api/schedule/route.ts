@@ -222,7 +222,36 @@ export async function DELETE(req: Request) {
       );
     }
 
+    const isCustomParam = searchParams.get("isCustom");
     const supabase = getAdminSupabase();
+
+    if (isCustomParam === "false") {
+      // Soft-hide fixed daily scheduled slide for Today using existing user_class_overrides table (zero new SQL tables)
+      const { error } = await supabase
+        .from("user_class_overrides")
+        .upsert(
+          {
+            user_id: userId,
+            lecture_id: lectureId,
+            schedule_date: scheduleDate,
+            custom_start_24: null,
+            is_completed: false,
+            is_custom_block: false,
+            custom_sub_subject: "__HIDDEN__",
+            custom_chapter: "__HIDDEN_SLIDE__",
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: "user_id,lecture_id" }
+        );
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE_HEADERS });
+      }
+      return NextResponse.json(
+        { ok: true, deletedLectureId: lectureId, mode: "hidden_fixed" },
+        { headers: NO_STORE_HEADERS }
+      );
+    }
+
     const { error } = await supabase
       .from("user_class_overrides")
       .delete()
@@ -233,7 +262,10 @@ export async function DELETE(req: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE_HEADERS });
     }
-    return NextResponse.json({ ok: true, deletedLectureId: lectureId }, { headers: NO_STORE_HEADERS });
+    return NextResponse.json(
+      { ok: true, deletedLectureId: lectureId, mode: "deleted_custom" },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     console.error("Schedule DELETE error:", err);
     return NextResponse.json(
