@@ -18,6 +18,71 @@
   let lastProgressSyncAt = 0;
   let currentVideoIsStudy = false;
   let currentVideoMeta = null;
+  let sentThumbnailForVideoKey = "";
+
+  // On Vedstudy lecture list pages, remember the clicked lecture card's thumbnail URL!
+  if (IS_VEDSTUDY) {
+    document.addEventListener(
+      "click",
+      (ev) => {
+        const target = ev.target;
+        if (!target || typeof target.closest !== "function") return;
+        const container = target.closest("a, button, div");
+        if (!container) return;
+        let cur = container;
+        for (let depth = 0; depth < 6 && cur; depth += 1) {
+          const img = cur.querySelector && cur.querySelector("img[src^='http']");
+          if (img && img.src && !img.src.includes("logo") && img.naturalWidth >= 80) {
+            try {
+              sessionStorage.setItem("m100_ved_last_thumb", img.src);
+            } catch {
+              // ignore storage error
+            }
+            break;
+          }
+          cur = cur.parentElement;
+        }
+      },
+      true
+    );
+  }
+
+  function captureVideoThumbnail(vid, meta) {
+    let thumbUrl = (meta && meta.thumbnailUrl) || "";
+    let thumbB64 = "";
+
+    if (!thumbUrl && vid && vid.poster && /^https?:\/\//i.test(vid.poster)) {
+      thumbUrl = vid.poster;
+    }
+    if (!thumbUrl && IS_VEDSTUDY) {
+      try {
+        const cached = sessionStorage.getItem("m100_ved_last_thumb") || "";
+        if (/^https?:\/\//i.test(cached)) thumbUrl = cached;
+      } catch {
+        // ignore
+      }
+    }
+    if (IS_VEDSTUDY && vid && vid.readyState >= 2 && vid.videoWidth > 0 && vid.videoHeight > 0) {
+      try {
+        const w = 480;
+        const h = Math.max(180, Math.round((vid.videoHeight / vid.videoWidth) * w));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.drawImage(vid, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          if (dataUrl && dataUrl.length > 2000 && dataUrl.length < 550000) {
+            thumbB64 = dataUrl;
+          }
+        }
+      } catch {
+        // CORS-tainted video canvas — fall back cleanly to thumbUrl
+      }
+    }
+    return { thumbUrl, thumbB64 };
+  }
   let gateOpen = false;
   let youtubeAutoGateEnabled = true;
   let mutedVideoIds = new Set();
@@ -1029,6 +1094,13 @@
       const curSec = Math.floor(vid.currentTime || 0);
       const durSec = Math.floor(vid.duration || 0);
       const pct = durSec > 0 ? Math.min(100, Math.round((curSec / durSec) * 100)) : 0;
+      const needThumb = sentThumbnailForVideoKey !== currentVideoMeta.timelineId;
+      const { thumbUrl, thumbB64 } = needThumb
+        ? captureVideoThumbnail(vid, currentVideoMeta)
+        : { thumbUrl: currentVideoMeta.thumbnailUrl || "", thumbB64: "" };
+      if (needThumb && (thumbUrl || thumbB64)) {
+        sentThumbnailForVideoKey = currentVideoMeta.timelineId;
+      }
       void chrome.runtime.sendMessage({
         type: "SYNC_STUDY_PROGRESS",
         payload: {
@@ -1036,7 +1108,8 @@
           chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
           videoUrl: currentVideoMeta.sourceUrl,
           videoId: currentVideoMeta.videoId || "",
-          thumbnailUrl: currentVideoMeta.thumbnailUrl || "",
+          thumbnailUrl: thumbUrl,
+          thumbnailBase64: thumbB64,
           currentSec: curSec,
           durationSec: durSec,
           progressPct: pct,

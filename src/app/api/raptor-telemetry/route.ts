@@ -183,8 +183,29 @@ function extractYouTubeIdFromUrlOrRaw(videoId?: string, videoUrl?: string): stri
 async function downloadAndUploadStudyThumbnail(params: {
   videoId: string | null;
   thumbnailUrl?: string;
+  thumbnailBase64?: string;
   todayIST: string;
 }): Promise<{ thumbnailKey?: string; thumbnailUrl?: string }> {
+  // 1. Direct base64 JPEG snapshot (e.g., Vedstudy stream.testuk.org player frame)
+  if (params.thumbnailBase64 && typeof params.thumbnailBase64 === "string") {
+    try {
+      const cleaned = params.thumbnailBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim();
+      const buf = Buffer.from(cleaned, "base64");
+      if (buf.byteLength >= 1024 && buf.byteLength <= 600 * 1024) {
+        const { objectKey } = await uploadMediaAssetDirect({
+          userId: "mission100-owner",
+          dateISO: params.todayIST,
+          folder: "study",
+          tag: `ved-thumb-${params.videoId || "lecture"}`,
+          contentType: "image/jpeg",
+          body: buf,
+        });
+        return { thumbnailKey: objectKey, thumbnailUrl: params.thumbnailUrl };
+      }
+    } catch {
+      // Fall through to URL candidates
+    }
+  }
   const candidates: string[] = [];
   if (params.videoId) {
     candidates.push(`https://i.ytimg.com/vi/${params.videoId}/hqdefault.jpg`);
@@ -372,10 +393,12 @@ export async function POST(req: NextRequest) {
       let thumbnailKey = prevProg?.thumbnailKey;
       let thumbnailUrl = prevProg?.thumbnailUrl || body.activeSession.thumbnailUrl;
 
-      if (!thumbnailKey && (ytId || thumbnailUrl)) {
+      const thumbB64 = body.activeSession.thumbnailBase64;
+      if (!thumbnailKey && (ytId || thumbnailUrl || thumbB64)) {
         const uploaded = await downloadAndUploadStudyThumbnail({
           videoId: ytId,
           thumbnailUrl,
+          thumbnailBase64: thumbB64,
           todayIST,
         });
         if (uploaded.thumbnailKey) thumbnailKey = uploaded.thumbnailKey;

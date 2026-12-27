@@ -22,6 +22,7 @@ export interface IncomingActiveSession {
   videoUrl?: string;
   videoId?: string;
   thumbnailUrl?: string;
+  thumbnailBase64?: string;
 }
 
 const SONG_OR_NON_STUDY_PATTERNS: RegExp[] = [

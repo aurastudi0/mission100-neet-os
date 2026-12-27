@@ -227,6 +227,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               videoUrl: p.videoUrl || "",
               videoId: p.videoId || "",
               thumbnailUrl: p.thumbnailUrl || "",
+              thumbnailBase64: p.thumbnailBase64 || "",
               currentSec: Math.max(0, Math.round(Number(p.currentSec) || 0)),
               durationSec: Math.max(0, Math.round(Number(p.durationSec) || 0)),
               progressPct: Math.min(100, Math.max(0, Math.round(Number(p.progressPct) || 0))),
