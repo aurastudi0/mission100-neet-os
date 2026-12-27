@@ -166,6 +166,8 @@ export function QuestionBankStudio({
   const [dppMimeType, setDppMimeType] = useState("application/pdf");
   const [dppCount, setDppCount] = useState(10);
   const [dppBusy, setDppBusy] = useState(false);
+  const [dppProgress, setDppProgress] = useState<string>("");
+  const [trickyMultiConcept, setTrickyMultiConcept] = useState<boolean>(true);
   const [dppFallbackPrompt, setDppFallbackPrompt] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
@@ -484,8 +486,8 @@ export function QuestionBankStudio({
   function handleSelectDppFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) {
-      onNotify("DPP ফাইল 8MB-এর কম হতে হবে");
+    if (file.size > 15 * 1024 * 1024) {
+      onNotify("Merged PDF ফাইল 15MB-এর কম হতে হবে");
       return;
     }
     setDppFileName(file.name);
@@ -505,55 +507,87 @@ export function QuestionBankStudio({
       onNotify("Strict Today-Only IST Lock: আজকের তারিখেই DPP Import করা যাবে");
       return;
     }
+    const targetTotal = Math.min(60, Math.max(5, dppCount));
+    const batchSize = 20;
+    const totalBatches = Math.ceil(targetTotal / batchSize);
+
     setDppBusy(true);
     setDppFallbackPrompt(null);
-    try {
-      const res = await fetch("/api/analyze-dpp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chapter: activeChapter.chapter,
-          subject: activeChapter.subject,
-          questionCount: dppCount,
-          fileBase64: dppBase64 || undefined,
-          mimeType: dppBase64 ? dppMimeType : undefined,
-        }),
-      });
-      const json = (await res.json()) as DppAnalyzeApiResult;
-      if (!res.ok) {
-        onNotify(json.error || "DPP Analyzer failed");
-        return;
-      }
+    setDppProgress(`AI Tricky Multi-Concept Generator চলছে (0/${targetTotal} Qs)...`);
 
-      if (json.mode === "gemini" && json.pack?.topics) {
-        const imported = parseImportedQuestions(
-          JSON.stringify(json.pack),
-          activeChapter.subject,
-          activeChapter.chapter,
-          dppSubtopic.trim() || "DPP Concept",
-          dppBase64 ? "dpp_pdf" : "ai_nta"
+    const allGenerated: BankQuestion[] = [];
+    const avoidPrompts: string[] = chapterQuestions.slice(0, 20).map((q) => q.prompt.slice(0, 100));
+
+    try {
+      for (let b = 1; b <= totalBatches; b += 1) {
+        const remaining = targetTotal - allGenerated.length;
+        if (remaining <= 0) break;
+        const askCount = Math.min(batchSize, remaining);
+        setDppProgress(
+          `Batch ${b}/${totalBatches} · ${allGenerated.length}/${targetTotal} Tricky NEET Qs তৈরি হচ্ছে...`
         );
-        if (imported.length > 0) {
-          await persistBank(
-            activeBankId,
+
+        const res = await fetch("/api/analyze-dpp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chapter: activeChapter.chapter,
+            subject: activeChapter.subject,
+            subtopicFocus: dppSubtopic.trim() || undefined,
+            trickyMultiConcept,
+            batchNumber: b,
+            totalBatches,
+            avoidPrompts,
+            questionCount: askCount,
+            fileBase64: dppBase64 || undefined,
+            mimeType: dppBase64 ? dppMimeType : undefined,
+          }),
+        });
+        const json = (await res.json()) as DppAnalyzeApiResult;
+        if (!res.ok) {
+          onNotify(json.error || `Batch ${b} failed`);
+          break;
+        }
+
+        if (json.mode === "gemini" && json.pack?.topics) {
+          const batchParsed = parseImportedQuestions(
+            JSON.stringify(json.pack),
             activeChapter.subject,
             activeChapter.chapter,
-            [...chapterQuestions, ...imported],
-            `Auto-Imported ${imported.length} DPP/AI-NTA questions ✓`
+            dppSubtopic.trim() || "Tricky Multi-Concept",
+            dppBase64 ? "dpp_pdf" : "ai_nta"
           );
-          setActiveTab("browse");
-          return;
+          for (const q of batchParsed) {
+            allGenerated.push(q);
+            avoidPrompts.push(q.prompt.slice(0, 100));
+          }
+        } else if (json.fallbackPrompt) {
+          setDppFallbackPrompt(json.fallbackPrompt);
+          onNotify("Gemini API key নেই — নিচের Prompt কপি করে JSON এনে Bulk Import-এ পেস্ট করো");
+          break;
         }
       }
 
-      if (json.fallbackPrompt) {
-        setDppFallbackPrompt(json.fallbackPrompt);
-        onNotify("Gemini API key নেই — নিচের Prompt কপি করে JSON এনে Bulk Import-এ পেস্ট করো");
+      if (allGenerated.length > 0) {
+        const { unique: mergedUnique, removedCount } = deduplicateQuestions(
+          allGenerated,
+          chapterQuestions
+        );
+        const netAdded = Math.max(0, mergedUnique.length - chapterQuestions.length);
+        await persistBank(
+          activeBankId,
+          activeChapter.subject,
+          activeChapter.chapter,
+          mergedUnique,
+          `+${netAdded}টি Tricky Multi-Concept NEET প্রশ্ন যুক্ত হয়েছে${removedCount > 0 ? ` (${removedCount} ডুপ্লিকেট বাদ)` : ""} ✓`
+        );
+        setActiveTab("browse");
       }
     } catch {
-      onNotify("Network error while analyzing DPP");
+      onNotify("Network error while generating NEET tricky questions");
     } finally {
       setDppBusy(false);
+      setDppProgress("");
     }
   }
 
@@ -1547,7 +1581,7 @@ export function QuestionBankStudio({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-[#2C3618] inline-flex items-center gap-1.5">
                   <Sparkles className="w-4 h-4 text-[#CC1D24]" />
-                  Direct DPP PDF Extractor
+                  Merged PDF → AI Tricky NEET (5–60 Qs)
                 </span>
                 <select
                   value={dppCount}
@@ -1557,6 +1591,10 @@ export function QuestionBankStudio({
                   <option value={5}>5 Qs</option>
                   <option value={10}>10 Qs</option>
                   <option value={15}>15 Qs</option>
+                  <option value={20}>20 Qs</option>
+                  <option value={30}>30 Qs (2 Batches)</option>
+                  <option value={45}>45 Qs (3 Batches)</option>
+                  <option value={60}>60 Qs (3 Batches)</option>
                 </select>
               </div>
 
@@ -1571,7 +1609,7 @@ export function QuestionBankStudio({
               <label className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-dashed border-[#C7D0B3] bg-white hover:bg-[#EEF1E6]/40 cursor-pointer text-xs font-medium text-[#2C3618] transition">
                 <FileUp className="w-4 h-4 text-[#4A5D23]" />
                 <span className="truncate">
-                  {dppFileName || "Upload DPP PDF or Photo (Optional)"}
+                  {dppFileName || "Upload Merged Chapter PDF (up to 15MB)"}
                 </span>
                 <input
                   type="file"
@@ -1580,6 +1618,22 @@ export function QuestionBankStudio({
                   className="hidden"
                 />
               </label>
+
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-[#2C3618] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={trickyMultiConcept}
+                  onChange={(e) => setTrickyMultiConcept(e.target.checked)}
+                  className="rounded border-[#4A5D23] text-[#4A5D23]"
+                />
+                <span>Tricky Multi-Concept NEET Mode (Assertion-Reason, Statement I/II, Traps)</span>
+              </label>
+
+              {dppProgress && (
+                <p className="text-[11px] font-semibold text-[#CC1D24] bg-[#FDF2F2] border border-[#F5C6C8] rounded-lg px-2.5 py-1.5">
+                  {dppProgress}
+                </p>
+              )}
 
               <button
                 type="button"

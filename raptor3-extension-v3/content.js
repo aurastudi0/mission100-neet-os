@@ -155,7 +155,7 @@
           <span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#4A5D23;background:#EEF1E6;padding:4px 10px;border-radius:99px;">
             Mission 100 · ${subtopic} (${idx + 1}/${questions.length})
           </span>
-          <button id="m100-skip" style="border:none;background:#F2F1EC;color:#18181B;padding:5px 12px;border-radius:99px;font-size:12px;font-weight:600;cursor:pointer;">Resume Video</button>
+          <span style="font-size:10px;font-weight:700;color:#CC1D24;background:#FDF2F2;padding:4px 10px;border-radius:99px;border:1px solid #F5C6C8;">No-Skip Mode</span>
         </div>
         <div style="font-size:15px;font-weight:600;line-height:1.5;margin-bottom:10px;">${q.prompt}</div>
         ${imgHtml}

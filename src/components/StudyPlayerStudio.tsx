@@ -182,6 +182,9 @@ export function StudyPlayerStudio({
   const [triggeredMarkerIds, setTriggeredMarkerIds] = useState<string[]>([]);
   const [askedQuestionIds, setAskedQuestionIds] = useState<string[]>([]);
   const lastGateClosedAtRef = useRef<number>(0);
+  const [autoPopupEnabled, setAutoPopupEnabled] = useState<boolean>(true);
+  const lastSeekAtRef = useRef<number>(0);
+  const prevPlaybackSecRef = useRef<number>(0);
 
   // Active Auto-Pause Quiz Gate State
   const [activeGateSubtopic, setActiveGateSubtopic] = useState<string | null>(null);
@@ -454,7 +457,15 @@ export function StudyPlayerStudio({
     const vid = videoRef.current;
     if (!vid) return;
     const now = vid.currentTime;
+    const prev = prevPlaybackSecRef.current;
+    prevPlaybackSecRef.current = now;
     setCurrentSec(now);
+
+    // Never pop up if Auto-Popup is OFF, during rewind/scrubbing, or within 4s of any seek!
+    if (!autoPopupEnabled) return;
+    if (vid.seeking || Date.now() - lastSeekAtRef.current < 4000) return;
+    const delta = now - prev;
+    if (delta < 0 || delta > 3.5) return; // Ignore rewind or forward jump!
 
     if (activeGateSubtopic || effectiveMarkers.length === 0) return;
     if (Date.now() - lastGateClosedAtRef.current < 20_000) return;
@@ -464,7 +475,7 @@ export function StudyPlayerStudio({
         now >= marker.timeSec &&
         now <= marker.timeSec + 3
       ) {
-        setTriggeredMarkerIds((prev) => [...prev, marker.id]);
+        setTriggeredMarkerIds((prevIds) => [...prevIds, marker.id]);
         openQuizGateForSubtopic(marker.subtopic);
         break;
       }
@@ -768,6 +779,9 @@ export function StudyPlayerStudio({
                 setDurationSec(v.duration || 0);
                 v.playbackRate = playbackRate;
               }}
+              onSeeking={() => {
+                lastSeekAtRef.current = Date.now();
+              }}
               onTimeUpdate={handleTimeUpdate}
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
@@ -781,6 +795,7 @@ export function StudyPlayerStudio({
                 <button
                   type="button"
                   onClick={() => {
+                    lastSeekAtRef.current = Date.now();
                     if (videoRef.current) videoRef.current.currentTime = Math.max(0, currentSec - 10);
                   }}
                   className="p-2 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#18181B]"
@@ -803,6 +818,7 @@ export function StudyPlayerStudio({
                 <button
                   type="button"
                   onClick={() => {
+                    lastSeekAtRef.current = Date.now();
                     if (videoRef.current) videoRef.current.currentTime = Math.min(durationSec, currentSec + 10);
                   }}
                   className="p-2 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#18181B]"
@@ -815,7 +831,19 @@ export function StudyPlayerStudio({
                 </span>
               </div>
 
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAutoPopupEnabled((v) => !v)}
+                  title="Toggle automatic quiz popup during normal playback (rewind never triggers popup)"
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    autoPopupEnabled
+                      ? "bg-[#EEF1E6] border-[#4A5D23] text-[#2C3618]"
+                      : "bg-[#F2F1EC] border-[#DFDDD4] text-[#5A5D54]"
+                  }`}
+                >
+                  Auto-Popup: {autoPopupEnabled ? "ON" : "OFF"}
+                </button>
                 {SPEEDS.map((sp) => (
                   <button
                     key={sp}
@@ -866,13 +894,9 @@ export function StudyPlayerStudio({
                     {activeGateSubtopic} · Question {gateIndex + 1} of {activeGateQuestions.length}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleResumeFromGate}
-                  className="px-3.5 py-1.5 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-xs font-semibold text-[#18181B]"
-                >
-                  Skip &amp; Resume Video
-                </button>
+                <span className="px-3 py-1 rounded-full bg-[#FDF2F2] border border-[#F5C6C8] text-[11px] font-bold text-[#CC1D24]">
+                  No-Skip Boss Gate · Solve All {activeGateQuestions.length} Qs
+                </span>
               </div>
 
               <div className="rounded-2xl bg-white border border-[#E6E4DC] p-4 shadow-sm space-y-3">
