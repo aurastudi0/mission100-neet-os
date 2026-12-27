@@ -53,6 +53,7 @@ export async function OPTIONS(req: NextRequest) {
 
 interface AutoTimelineRequest {
   audioBase64?: string;
+  frameBase64?: string;
   mimeType?: string;
   chapter?: string;
   subject?: string;
@@ -128,6 +129,10 @@ export async function POST(req: NextRequest) {
       ? body.alreadyCoveredSubtopics.map((s) => String(s).trim()).filter(Boolean)
       : [];
     const audioBase64 = typeof body.audioBase64 === "string" ? body.audioBase64 : "";
+    const frameBase64 =
+      typeof body.frameBase64 === "string"
+        ? body.frameBase64.replace(/^data:image\/[a-zA-Z0-9.+-]+;base64,/, "").trim()
+        : "";
     const mimeType = typeof body.mimeType === "string" ? body.mimeType : "audio/webm";
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -145,7 +150,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!audioBase64 || audioBase64.length < 400) {
+    if ((!audioBase64 || audioBase64.length < 400) && (!frameBase64 || frameBase64.length < 400)) {
       return NextResponse.json(
         {
           ok: true,
@@ -186,13 +191,13 @@ export async function POST(req: NextRequest) {
         contents: [
           {
             parts: [
-              { text: promptText },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: audioBase64,
-                },
-              },
+              { text: promptText + "\nRead any heading written on the classroom board in the attached video frame AND listen to the audio clip to identify the exact NEET sub-topic." },
+              ...(audioBase64.length >= 400
+                ? [{ inline_data: { mime_type: mimeType, data: audioBase64 } }]
+                : []),
+              ...(frameBase64.length >= 400
+                ? [{ inline_data: { mime_type: "image/jpeg", data: frameBase64 } }]
+                : []),
             ],
           },
         ],

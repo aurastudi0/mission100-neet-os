@@ -83,20 +83,40 @@
     });
   }
 
+  function captureBoardFrameBase64(vid) {
+    try {
+      if (!vid || vid.readyState < 2 || !vid.videoWidth || !vid.videoHeight) return "";
+      const c = document.createElement("canvas");
+      const w = 640;
+      const h = Math.max(200, Math.round((vid.videoHeight / vid.videoWidth) * w));
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d");
+      if (!ctx) return "";
+      ctx.drawImage(vid, 0, 0, w, h);
+      const dataUrl = c.toDataURL("image/jpeg", 0.72);
+      const i = dataUrl.indexOf(",");
+      return i >= 0 ? dataUrl.slice(i + 1) : "";
+    } catch {
+      return "";
+    }
+  }
+
   async function runLiveAudioTimelineSample(vid) {
-    if (liveAudioListening || !currentVideoIsStudy || !currentVideoMeta || !vid || vid.paused || vid.muted) {
+    if (liveAudioListening || !currentVideoIsStudy || !currentVideoMeta || !vid || vid.paused) {
       return;
     }
     liveAudioListening = true;
     lastAudioAnalyzeAt = Date.now();
-    liveAudioStatus = "🎙 Listening to teacher (16s)...";
+    liveAudioStatus = "🎙 Live AI scanning board & audio (8s)...";
     renderSlidingPanelContent();
 
     try {
       const sampleStartSec = Math.max(0, Math.floor(vid.currentTime || 0));
-      const rec = await recordAudioChunkFromVideo(vid, 16000);
-      if (!rec.ok || !rec.audioBase64) {
-        liveAudioStatus = `🎙 ${rec.reason || "Waiting for audio"}`;
+      const frameBase64 = captureBoardFrameBase64(vid);
+      const rec = vid.muted ? { ok: false, audioBase64: "", mimeType: "audio/webm" } : await recordAudioChunkFromVideo(vid, 8000);
+      if ((!rec.ok || !rec.audioBase64) && !frameBase64) {
+        liveAudioStatus = `🎙 ${rec.reason || "Waiting for audio/video"}`;
         return;
       }
       liveAudioStatus = "🧠 Gemini detecting live subtopic...";
@@ -111,7 +131,8 @@
       const resp = await chrome.runtime.sendMessage({
         type: "ANALYZE_LIVE_AUDIO",
         payload: {
-          audioBase64: rec.audioBase64,
+          audioBase64: rec.audioBase64 || "",
+          frameBase64: frameBase64 || "",
           mimeType: rec.mimeType || "audio/webm",
           subject: activeBank ? activeBank.subject : "Physics",
           chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
@@ -1513,12 +1534,11 @@
       currentVideoIsStudy &&
       currentVideoMeta &&
       !vid.paused &&
-      !vid.muted &&
       !gateOpen &&
       !liveAudioListening &&
       Number.isFinite(vid.currentTime) &&
-      vid.currentTime >= 5 &&
-      Date.now() - lastAudioAnalyzeAt >= 42000
+      vid.currentTime >= 3 &&
+      Date.now() - lastAudioAnalyzeAt >= 18000
     ) {
       void runLiveAudioTimelineSample(vid);
     }
