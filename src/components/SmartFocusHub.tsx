@@ -26,7 +26,7 @@ import type {
 } from "@/components/BacklogClearSection";
 import type { SavedMiniTestScore } from "@/components/DailyMiniTestCard";
 import { Raptor3EngineSheet } from "@/components/Raptor3EngineSheet";
-import { computeRaptorFlightTelemetry, type RaptorDayState, type RaptorLectureStep } from "@/lib/raptorEngine";
+import { computeRaptorFlightTelemetry, type RaptorDayState, type RaptorLectureProgress, type RaptorLectureStep } from "@/lib/raptorEngine";
 
 interface SmartFocusHubProps {
   selectedDate: string;
@@ -37,6 +37,7 @@ interface SmartFocusHubProps {
   todayBacklog: BacklogLectureView[];
   overdueBacklog: BacklogLectureView[];
   allBacklog: BacklogLectureView[];
+  lectureProgress?: Record<string, RaptorLectureProgress>;
   revisionItems: RevisionItemView[];
   testSyllabusChapters: string[];
   savedTestScore: SavedMiniTestScore | null;
@@ -117,6 +118,7 @@ export function SmartFocusHub({
   todayBacklog,
   overdueBacklog,
   allBacklog,
+  lectureProgress,
   revisionItems,
   testSyllabusChapters,
   savedTestScore,
@@ -796,6 +798,11 @@ export function SmartFocusHub({
                                     >
                                       <p className={`text-[11.5px] truncate flex-1 ${lec.isCompleted ? "text-emerald-300 line-through opacity-80" : "text-zinc-100"}`}>
                                         L{lec.lecture_no} · {lec.topic}
+                                      {lectureProgress?.[lec.id] && !lec.isCompleted && (
+                                        <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded bg-[#CC1D24]/10 text-[#CC1D24] font-mono text-[9.5px] font-bold">
+                                          ● {lectureProgress[lec.id].progressPct}% LIVE
+                                        </span>
+                                      )}
                                       </p>
                                       <button
                                         type="button"
