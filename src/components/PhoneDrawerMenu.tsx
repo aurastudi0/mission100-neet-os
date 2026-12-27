@@ -130,7 +130,7 @@ export function PhoneDrawerMenu({
               <TrishulBrandLogo size="sm" />
               <div>
                 <h2 className="text-sm font-bold tracking-tight text-[#18181B]">
-                  Mission 100 · v18
+                  Mission 100 · v19
                 </h2>
                 <div className="flex items-center gap-1.5 mt-0.5 text-[11px]">
                   <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[#CC1D24]">

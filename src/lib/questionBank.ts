@@ -41,11 +41,13 @@ export interface ChapterOption {
   lectureCount: number;
 }
 
+export type TimelineSourceType = "youtube" | "vedstudy" | "offline";
+
 export interface TimelineMarker {
   id: string;
   timeSec: number;
   subtopic: string;
-  source: "ai_audio" | "auto_split" | "manual";
+  source: "youtube_chapters" | "ai_audio" | "auto_split" | "manual";
   summary?: string;
   createdAt: string;
 }
@@ -56,6 +58,9 @@ export interface LectureTimelinePayload {
   lectureId: string;
   subject: string;
   chapter: string;
+  sourceType?: TimelineSourceType;
+  sourceUrl?: string;
+  videoTitle?: string;
   durationSec: number;
   markers: TimelineMarker[];
   updatedAt: string;
@@ -307,7 +312,10 @@ export function parseLectureTimeline(raw?: string | null): LectureTimelinePayloa
         const timeSec = typeof rec.timeSec === "number" ? rec.timeSec : Number(rec.timeSec);
         if (!subtopic || !Number.isFinite(timeSec) || timeSec < 0) return null;
         const source: TimelineMarker["source"] =
-          rec.source === "ai_audio" || rec.source === "auto_split" || rec.source === "manual"
+          rec.source === "youtube_chapters" ||
+          rec.source === "ai_audio" ||
+          rec.source === "auto_split" ||
+          rec.source === "manual"
             ? rec.source
             : "auto_split";
         return {
@@ -323,12 +331,22 @@ export function parseLectureTimeline(raw?: string | null): LectureTimelinePayloa
       .filter((x): x is TimelineMarker => x !== null)
       .sort((a, b) => a.timeSec - b.timeSec);
 
+    const sourceType: TimelineSourceType | undefined =
+      parsed.sourceType === "youtube" ||
+      parsed.sourceType === "vedstudy" ||
+      parsed.sourceType === "offline"
+        ? parsed.sourceType
+        : undefined;
+
     return {
       version: 1,
       timelineId: String(parsed.timelineId || makeLectureTimelineId(lectureId)),
       lectureId,
       subject: String(parsed.subject || "General"),
       chapter: String(parsed.chapter || "General"),
+      sourceType,
+      sourceUrl: typeof parsed.sourceUrl === "string" ? parsed.sourceUrl : undefined,
+      videoTitle: typeof parsed.videoTitle === "string" ? parsed.videoTitle : undefined,
       durationSec: typeof parsed.durationSec === "number" ? parsed.durationSec : 0,
       markers,
       updatedAt:
@@ -530,4 +548,108 @@ export function parseImportedQuestions(
   }
 
   return results;
+}
+
+export function stableShortHash(input: string): string {
+  let h = 0x811c9dc5;
+  const s = input.trim().toLowerCase();
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+export function extractYouTubeVideoId(rawUrl: string): string | null {
+  const s = rawUrl.trim();
+  if (!s) return null;
+  const m =
+    s.match(/[?&]v=([A-Za-z0-9_-]{11})/) ??
+    s.match(/youtu\.be\/([A-Za-z0-9_-]{11})/) ??
+    s.match(/youtube\.com\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+export function makePermanentVideoTimelineId(input: {
+  url?: string;
+  fileName?: string;
+  fileSize?: number;
+  fallbackLectureId?: string;
+}): { timelineId: string; lectureId: string; sourceType: TimelineSourceType } {
+  const url = (input.url || "").trim();
+  if (url) {
+    const ytId = extractYouTubeVideoId(url);
+    if (ytId) {
+      return {
+        timelineId: `TIMELINE-YT-${ytId}`,
+        lectureId: `YT-${ytId}`,
+        sourceType: "youtube",
+      };
+    }
+    if (url.toLowerCase().includes("stream.testuk.org") || url.toLowerCase().includes("vedstudy")) {
+      const cleanRoute = url.split("#")[0].trim();
+      const h = stableShortHash(cleanRoute);
+      return {
+        timelineId: `TIMELINE-VED-${h}`,
+        lectureId: `VED-${h}`,
+        sourceType: "vedstudy",
+      };
+    }
+    const h = stableShortHash(url);
+    return {
+      timelineId: `TIMELINE-OFF-${h}`,
+      lectureId: `OFF-${h}`,
+      sourceType: "offline",
+    };
+  }
+
+  if (input.fileName) {
+    const sig = `${input.fileName.trim().toLowerCase()}::${input.fileSize || 0}`;
+    const h = stableShortHash(sig);
+    return {
+      timelineId: `TIMELINE-OFF-${h}`,
+      lectureId: `OFF-${h}`,
+      sourceType: "offline",
+    };
+  }
+
+  const fb = (input.fallbackLectureId || "GENERAL").trim();
+  return {
+    timelineId: makeLectureTimelineId(fb),
+    lectureId: fb,
+    sourceType: "offline",
+  };
+}
+
+export function buildMasterAiZipBuilderPrompt(subject: string, chapter: string): string {
+  return [
+    `You are an expert NTA NEET 2027 Question Bank & Python ZIP Packager.`,
+    `Subject: ${subject} | Chapter: ${chapter}`,
+    ``,
+    `I have uploaded the merged DPP / Practice Sheet / Module PDF(s) for this chapter.`,
+    `Please execute Python (using PyMuPDF / fitz + zipfile) to do ALL 4 steps automatically and give me ONE downloadable ZIP file named "${chapter.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_qbank.zip":`,
+    ``,
+    `1. CLASSIFY BY NCERT SUB-TOPIC: Read every question in the PDF(s), fix OCR typos, and assign each question to its exact NCERT sub-topic (4 to 10 clean sub-topics across the chapter).`,
+    `2. ADD CURIOSITY + NCERT TRAP QUESTIONS: For each sub-topic, add 3-5 fresh NTA-pattern NCERT-line / Statement-I & II / Assertion-Reason / Curiosity MCQs so every sub-topic is fully mastered during class.`,
+    `3. EXTRACT ALL DIAGRAMS / GRAPHS / ORGANIC STRUCTURES: Whenever a question contains a figure, graph, circuit, biological diagram, or chemical structure, crop/extract that image cleanly and save it inside an "images/" folder as "images/q<number>.png" (e.g. "images/q12.png"). Reference it in JSON using "imageFile": "images/q12.png" (leave "imageFile": null if text-only).`,
+    `4. BUILD ONE ZIP ARCHIVE: Save "questions.json" + the "images/" folder together inside ONE .zip file with this exact JSON schema:`,
+    `{`,
+    `  "subject": "${subject}",`,
+    `  "chapter": "${chapter}",`,
+    `  "questions": [`,
+    `    {`,
+    `      "subtopic": "Exact NCERT Sub-topic Name",`,
+    `      "difficulty": "Easy" | "Medium" | "Hard",`,
+    `      "tag": "dpp" | "pyq" | "nta_mcq" | "curiosity" | "ncert_trap",`,
+    `      "prompt": "Full clean question text",`,
+    `      "imageFile": "images/q1.png or null",`,
+    `      "options": ["Option A", "Option B", "Option C", "Option D"],`,
+    `      "correctIndex": 0,`,
+    `      "explanation": "Short crisp NCERT/formula explanation"`,
+    `    }`,
+    `  ]`,
+    `}`,
+    ``,
+    `Verify the ZIP contains both questions.json and every referenced file in images/, then provide the direct download link for the ZIP file.`,
+  ].join("\n");
 }

@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Mission 100 · Auto-Timeline & Question Bank v3.0",
+  "version": "3.0.0",
+  "description": "Permanent YouTube Chapters + Vedstudy (stream.testuk.org) Auto-Timeline + Study vs Song Multi-Tab Priority + In-Class Question Bank Quiz Gate.",
+  "permissions": ["storage", "tabs", "activeTab"],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://stream.testuk.org/*",
+    "https://hi.helloaura.in/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Mission 100 v3.0"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://stream.testuk.org/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

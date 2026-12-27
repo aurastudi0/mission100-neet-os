@@ -5,18 +5,22 @@ import {
   CheckCircle2,
   FastForward,
   Film,
+  Link2,
   Pause,
   Play,
   Radio,
   Rewind,
   Sparkles,
   Star,
+  Trash2,
   Upload,
   XCircle,
 } from "lucide-react";
 import {
   createMarkerId,
   DIFFICULTY_META,
+  extractYouTubeVideoId,
+  makePermanentVideoTimelineId,
   formatSecToMMSS,
   makeChapterBankId,
   makeLectureTimelineId,
@@ -100,8 +104,35 @@ export function StudyPlayerStudio({
     : "";
   const activeBank = activeBankId ? banksById[activeBankId] ?? null : null;
 
-  const activeTimelineId = activeLecture ? makeLectureTimelineId(activeLecture.id) : "";
-  const savedTimeline = activeTimelineId ? timelinesById[activeTimelineId] ?? null : null;
+  // Local Video File or Attached Video Link State (Zero Upload!)
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoFileName, setVideoFileName] = useState<string>("");
+  const [attachedFileSize, setAttachedFileSize] = useState<number>(0);
+  const [attachedLinkInput, setAttachedLinkInput] = useState<string>("");
+  const [attachedVideoLink, setAttachedVideoLink] = useState<string>("");
+  const [purgingBloat, setPurgingBloat] = useState<boolean>(false);
+
+  const permanentIdMeta = useMemo(
+    () =>
+      makePermanentVideoTimelineId({
+        url: attachedVideoLink || undefined,
+        fileName: videoFileName || undefined,
+        fileSize: attachedFileSize || undefined,
+        fallbackLectureId: activeLecture?.id,
+      }),
+    [attachedVideoLink, videoFileName, attachedFileSize, activeLecture?.id]
+  );
+
+  const activeTimelineId =
+    permanentIdMeta.timelineId || (activeLecture ? makeLectureTimelineId(activeLecture.id) : "");
+  const savedTimeline = activeTimelineId
+    ? timelinesById[activeTimelineId] ??
+      (activeLecture ? timelinesById[makeLectureTimelineId(activeLecture.id)] ?? null : null)
+    : null;
+  const attachedYouTubeId = useMemo(
+    () => extractYouTubeVideoId(attachedVideoLink),
+    [attachedVideoLink]
+  );
 
   const bankSubtopics = useMemo(() => {
     const list: string[] = [];
@@ -115,10 +146,6 @@ export function StudyPlayerStudio({
     }
     return list;
   }, [activeBank]);
-
-  // Local Video File State (Zero Upload!)
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [videoFileName, setVideoFileName] = useState<string>("");
   const [durationSec, setDurationSec] = useState<number>(0);
   const [currentSec, setCurrentSec] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
@@ -416,6 +443,8 @@ export function StudyPlayerStudio({
     const nextUrl = URL.createObjectURL(file);
     setVideoUrl(nextUrl);
     setVideoFileName(file.name);
+    setAttachedFileSize(file.size);
+    setAttachedVideoLink("");
     setTriggeredMarkerIds([]);
     setActiveGateSubtopic(null);
     onNotify(`Loaded "${file.name}" — Press Play for Zero-Button Auto-Quiz ✓`);
@@ -454,6 +483,42 @@ export function StudyPlayerStudio({
       { ...activeBank, questions: nextQuestions, updatedAt: new Date().toISOString() },
       "Updated Important ★"
     );
+  }
+
+  function handleAttachVideoLink() {
+    const raw = attachedLinkInput.trim();
+    if (!raw) return;
+    setAttachedVideoLink(raw);
+    setVideoFileName("");
+    setAttachedFileSize(0);
+    setTriggeredMarkerIds([]);
+    setActiveGateSubtopic(null);
+    if (raw.toLowerCase().endsWith(".mp4") || raw.toLowerCase().endsWith(".webm")) {
+      setVideoUrl(raw);
+    } else {
+      setVideoUrl(null);
+    }
+    const meta = makePermanentVideoTimelineId({ url: raw });
+    onNotify(`Linked permanent ID: ${meta.timelineId} ✓`);
+  }
+
+  async function handlePurgeRaptorBloat() {
+    setPurgingBloat(true);
+    try {
+      const res = await fetch("/api/lecture-timeline?purgeRaptorBloat=1", {
+        method: "DELETE",
+      });
+      const data = (await res.json()) as { ok?: boolean; deletedCount?: number; error?: string };
+      if (!res.ok || !data.ok) {
+        onNotify(data.error || "Cleanup failed");
+      } else {
+        onNotify(`পুরনো ${data.deletedCount ?? 0}টি অপ্রয়োজনীয় RAPTOR লগ ডিলিট হয়েছে (Question Bank & Timeline ১০০% নিরাপদ) ✓`);
+      }
+    } catch {
+      onNotify("Network error while cleaning RAPTOR bloat");
+    } finally {
+      setPurgingBloat(false);
+    }
   }
 
   function handleResumeFromGate() {
@@ -524,6 +589,42 @@ export function StudyPlayerStudio({
         </div>
       </div>
 
+      {/* Permanent Video Link Attachment Bar (YouTube / Vedstudy / Direct MP4) */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 px-4 py-3 rounded-xl bg-white border border-[#E6E4DC]">
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <Link2 className="w-4 h-4 text-[#4A5D23] shrink-0" />
+          <input
+            type="url"
+            value={attachedLinkInput}
+            onChange={(e) => setAttachedLinkInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAttachVideoLink();
+              }
+            }}
+            placeholder="Paste YouTube, Vedstudy (stream.testuk.org) or Direct .mp4 Link..."
+            className="w-full px-3 py-1.5 rounded-lg bg-[#FAF9F6] border border-[#E6E4DC] text-xs text-[#18181B]"
+          />
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleAttachVideoLink}
+            disabled={!attachedLinkInput.trim()}
+            className="px-3.5 py-1.5 rounded-lg bg-[#2C3618] hover:bg-[#3B4B1B] text-white text-xs font-semibold disabled:opacity-40 transition"
+          >
+            Attach Link
+          </button>
+          <span
+            title="Permanent Unique ID — Never Deleted"
+            className="px-2.5 py-1 rounded-lg bg-[#EEF1E6] text-[#2C3618] text-[10px] font-mono font-bold truncate max-w-[175px]"
+          >
+            {activeTimelineId}
+          </span>
+        </div>
+      </div>
+
       {/* Zero-Button Auto-Timeline Status Strip */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#E6E4DC]">
         <div className="flex items-center gap-2 text-xs text-[#18181B]">
@@ -544,14 +645,36 @@ export function StudyPlayerStudio({
           <span className="text-[#5A5D54]">— {aiStatus}</span>
         </div>
 
-        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF1E6] text-[#2C3618]">
-          {activeBank?.questions.length ?? 0} Bank Qs · {bankSubtopics.length} Sub-Topics
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF1E6] text-[#2C3618]">
+            {activeBank?.questions.length ?? 0} Bank Qs · {bankSubtopics.length} Sub-Topics
+          </span>
+          <button
+            type="button"
+            disabled={purgingBloat}
+            onClick={() => void handlePurgeRaptorBloat()}
+            title="Delete old unnecessary RAPTOR study-time logs (keeps Question Banks & Timelines 100% safe)"
+            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDF2F2] hover:bg-[#FCE4E4] border border-[#F5C6C8] text-[#CC1D24] text-[10px] font-semibold disabled:opacity-50 transition"
+          >
+            <Trash2 className="w-3 h-3" />
+            <span>{purgingBloat ? "Cleaning..." : "Purge Old Bloat"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Video Stage + Auto-Pause Quiz Gate Overlay */}
       <div className="relative rounded-2xl overflow-hidden border border-[#E6E4DC] bg-[#18181B]">
-        {videoUrl ? (
+        {!videoUrl && attachedYouTubeId ? (
+          <div className="relative aspect-video w-full">
+            <iframe
+              src={`https://www.youtube.com/embed/${attachedYouTubeId}?rel=0`}
+              title="YouTube Lecture Player"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              className="w-full h-full border-0"
+            />
+          </div>
+        ) : videoUrl ? (
           <div className="relative">
             <video
               ref={videoRef}

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mission 100 v3.0</title>
+    <style>
+      body {
+        width: 310px;
+        margin: 0;
+        padding: 14px;
+        font-family: Inter, system-ui, sans-serif;
+        background: #FAF9F6;
+        color: #18181B;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 8px 0;
+        color: #2C3618;
+      }
+      .card {
+        background: #FFFFFF;
+        border: 1px solid #E6E4DC;
+        border-radius: 12px;
+        padding: 10px 12px;
+        margin-bottom: 10px;
+        font-size: 12px;
+      }
+      .pill {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 99px;
+        font-size: 10px;
+        font-weight: 700;
+        background: #EEF1E6;
+        color: #2C3618;
+      }
+      .pill.ignored {
+        background: #FDF2F2;
+        color: #CC1D24;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 7px 9px;
+        border-radius: 8px;
+        border: 1px solid #DFDDD4;
+        font-size: 12px;
+        margin-top: 6px;
+      }
+      button {
+        width: 100%;
+        margin-top: 8px;
+        padding: 8px;
+        border: none;
+        border-radius: 99px;
+        background: #4A5D23;
+        color: #FFFFFF;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .muted {
+        color: #5A5D54;
+        font-size: 11px;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Mission 100 · Auto-Timeline v3.0</h1>
+    <div class="card">
+      <div id="modeBadge" class="pill">Checking tabs...</div>
+      <div id="tabInfo" class="muted">YouTube Study vs Song + Vedstudy</div>
+    </div>
+    <div class="card">
+      <div><strong>Permanent Timeline Sync</strong></div>
+      <div id="timelineInfo" class="muted">No lecture synced yet</div>
+    </div>
+    <div class="card">
+      <label for="syncKey" style="font-weight:600;">Sync Key (Owner Password)</label>
+      <input id="syncKey" type="password" placeholder="Enter your Mission 100 password" />
+      <button id="saveKeyBtn">Save Sync Key</button>
+      <div id="saveStatus" class="muted"></div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

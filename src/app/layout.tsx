@@ -15,7 +15,7 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  title: "Yakeen 3.0 NEET 2027 · Mission 100 OS v18 — Discipline OS",
+  title: "Yakeen 3.0 NEET 2027 · Mission 100 OS v19 — Discipline OS",
   description:
     "Full-stack NEET 2027 schedule, RAPTOR-3 DPP/AI-NTA Engine & immutable daily physical discipline tracker powered by Next.js, Supabase, and Backblaze B2.",
   manifest: "/manifest.webmanifest",

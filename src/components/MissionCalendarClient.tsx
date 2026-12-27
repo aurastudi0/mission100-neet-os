@@ -1576,7 +1576,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               <div className="text-[15px] font-bold tracking-tight text-[#18181B] flex items-center gap-1.5">
                 <span>Mission 100</span>
                 <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#EEF1E6] text-[#4A5D23]">
-                  OS v18
+                  OS v19
                 </span>
               </div>
               <div className="text-[11px] text-[#5A5D54] truncate">

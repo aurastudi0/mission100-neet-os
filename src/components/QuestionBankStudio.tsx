@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FileUp,
+  FolderArchive,
   ImagePlus,
   Loader2,
   Plus,
@@ -22,6 +23,7 @@ import {
 import { compressWorkoutImage } from "@/lib/compressImage";
 import {
   buildMasterAiOrganizerPrompt,
+  buildMasterAiZipBuilderPrompt,
   createQuestionId,
   DIFFICULTY_META,
   makeChapterBankId,
@@ -128,6 +130,8 @@ export function QuestionBankStudio({
   // Practice interaction state
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
   const [savingBusy, setSavingBusy] = useState(false);
+  const [zipBusy, setZipBusy] = useState(false);
+  const [zipSummary, setZipSummary] = useState<string>("");
   const [uploadingImgId, setUploadingImgId] = useState<string | null>(null);
 
   // Manual add form state
@@ -518,6 +522,50 @@ export function QuestionBankStudio({
       onNotify("Network error while analyzing DPP");
     } finally {
       setDppBusy(false);
+    }
+  }
+
+  async function handleImportZipFile(file: File | undefined) {
+    if (!file) return;
+    setZipBusy(true);
+    setZipSummary("ZIP আনজিপ করে ছবিগুলো Backblaze B2-তে আপলোড হচ্ছে...");
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("subject", effectiveSubject);
+      fd.append("chapter", activeChapter?.chapter || "General");
+      fd.append("bankId", activeBankId);
+
+      const res = await fetch("/api/qbank/import-zip", {
+        method: "POST",
+        body: fd,
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        bank?: ChapterQuestionBankPayload;
+        addedCount?: number;
+        duplicateSkipped?: number;
+        uploadedImagesCount?: number;
+        subtopics?: string[];
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.bank) {
+        setZipSummary("");
+        onNotify(data.error || "ZIP import failed");
+        return;
+      }
+
+      // Sync into client state immediately (backend already saved permanently to Supabase)
+      await onSaveBank(data.bank);
+      const msg = `+${data.addedCount ?? 0}টি প্রশ্ন ও ${data.uploadedImagesCount ?? 0}টি ছবি অটো যুক্ত হয়েছে (${data.subtopics?.length ?? 0} সাব-টপিক) ✓`;
+      setZipSummary(msg);
+      onNotify(msg);
+      setActiveTab("browse");
+    } catch {
+      setZipSummary("");
+      onNotify("Network error while importing ZIP");
+    } finally {
+      setZipBusy(false);
     }
   }
 
@@ -1142,35 +1190,73 @@ export function QuestionBankStudio({
 
           {/* Right: Master AI Organizer Prompt + DPP PDF Auto-Import + Bulk Paste */}
           <div className="lg:col-span-5 space-y-4">
-            {/* 1-Click Copy Master AI Organizer Prompt (Works FREE with ZERO API Key!) */}
-            <div className="rounded-2xl border border-[#C9D3B2] bg-[#EEF1E6]/70 p-4 space-y-2">
+            {/* 1-Click Master AI ZIP Builder + Direct JSON & Image ZIP Uploader */}
+            <div className="rounded-2xl border border-[#C9D3B2] bg-[#EEF1E6]/80 p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#2C3618]">
-                  Free AI Organizer (200–500Q JSON)
+                <span className="text-xs font-bold text-[#2C3618] inline-flex items-center gap-1.5">
+                  <FolderArchive className="w-4 h-4 text-[#4A5D23]" />
+                  1-Click JSON + Image ZIP Import
                 </span>
                 <button
                   type="button"
                   onClick={() => {
-                    const p = buildMasterAiOrganizerPrompt(
+                    const promptStr = buildMasterAiZipBuilderPrompt(
                       effectiveSubject,
                       activeChapter?.chapter || "NEET Chapter"
                     );
-                    void navigator.clipboard.writeText(p);
+                    void navigator.clipboard.writeText(promptStr);
                     setCopiedMasterPrompt(true);
-                    onNotify("Master AI Prompt copied! Paste with your merged DPP in Gemini ✓");
+                    onNotify("AI ZIP Builder Prompt copied! Upload DPP PDF + paste in Gemini/ChatGPT ✓");
                     setTimeout(() => setCopiedMasterPrompt(false), 2200);
                   }}
                   className="px-3 py-1 rounded-full bg-[#2C3618] text-white text-[11px] font-semibold inline-flex items-center gap-1"
                 >
                   {copiedMasterPrompt ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  {copiedMasterPrompt ? "Copied ✓" : "Copy Prompt"}
+                  {copiedMasterPrompt ? "Copied ✓" : "Copy AI ZIP Prompt"}
                 </button>
               </div>
               <p className="text-[11px] text-[#3F4238] leading-relaxed">
-                মার্জ করা DPP PDF বা প্রশ্নগুলোর সাথে এই প্রম্পট Gemini-তে দাও — AI সব প্রশ্ন{" "}
-                <strong>Sub-Topic + Easy/Medium/Hard + NCERT Curiosity</strong> ট্যাগসহ রেডি JSON
-                বানাবে, তারপর নিচে পেস্ট করো।
+                ১) <strong>Copy AI ZIP Prompt</strong> কপি করে চ্যাপ্টারের DPP PDF-সহ AI-তে দাও → AI অটো{" "}
+                <code>questions.json</code> + <code>images/</code> ফোল্ডার মার্জ করে <strong>.zip</strong>{" "}
+                বানাবে। ২) সেই <strong>.zip</strong> এখানে আপলোড করলেই সব প্রশ্ন ও ছবি অটোমেটিক সেভ হবে।
               </p>
+              <label className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border-2 border-dashed border-[#4A5D23]/50 bg-white hover:bg-[#FAF9F6] cursor-pointer text-xs font-bold text-[#2C3618] transition">
+                {zipBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#4A5D23]" />
+                ) : (
+                  <FolderArchive className="w-4 h-4 text-[#4A5D23]" />
+                )}
+                <span>{zipBusy ? "Extracting ZIP & Uploading Diagrams..." : "Upload Question Bank .ZIP (JSON + Images)"}</span>
+                <input
+                  type="file"
+                  accept=".zip,application/zip,application/x-zip-compressed"
+                  disabled={zipBusy}
+                  onChange={(e) => {
+                    void handleImportZipFile(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                  className="hidden"
+                />
+              </label>
+              {zipSummary && (
+                <p className="text-[11px] font-semibold text-[#2C3618] bg-white/80 rounded-lg px-2.5 py-1.5 border border-[#C9D3B2]">
+                  {zipSummary}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const pJson = buildMasterAiOrganizerPrompt(
+                    effectiveSubject,
+                    activeChapter?.chapter || "NEET Chapter"
+                  );
+                  void navigator.clipboard.writeText(pJson);
+                  onNotify("Text-only JSON Prompt copied ✓");
+                }}
+                className="text-[10px] font-semibold text-[#5A5D54] hover:text-[#2C3618] underline"
+              >
+                শুধু Text JSON Prompt কপি করো (ছবি ছাড়া)
+              </button>
             </div>
 
             {/* Bulk Paste Importer */}
