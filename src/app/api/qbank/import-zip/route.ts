@@ -24,6 +24,8 @@ interface RawZipQuestion {
   prompt?: string;
   question?: string;
   subtopic?: string;
+  microtopic?: string;
+  sub_subtopic?: string;
   topic?: string;
   difficulty?: string;
   options?: unknown;
@@ -137,6 +139,28 @@ export async function POST(req: NextRequest) {
     const subjectInput = String(formData.get("subject") || "").trim();
     const chapterInput = String(formData.get("chapter") || "").trim();
     const bankIdInput = String(formData.get("bankId") || "").trim();
+    const chaptersCatalogRaw = String(formData.get("chaptersCatalog") || "").trim();
+    let chaptersCatalog: Array<{ subject: string; chapter: string; bankId: string }> = [];
+    if (chaptersCatalogRaw) {
+      try {
+        const parsedCat = JSON.parse(chaptersCatalogRaw) as Array<{
+          subject?: string;
+          chapter?: string;
+          bankId?: string;
+        }>;
+        if (Array.isArray(parsedCat)) {
+          chaptersCatalog = parsedCat
+            .filter((c) => c && typeof c.subject === "string" && typeof c.chapter === "string")
+            .map((c) => ({
+              subject: String(c.subject),
+              chapter: String(c.chapter),
+              bankId: String(c.bankId || makeChapterBankId(String(c.subject), String(c.chapter))),
+            }));
+        }
+      } catch {
+        chaptersCatalog = [];
+      }
+    }
 
     if (!(zipFile instanceof File)) {
       return NextResponse.json(
@@ -195,8 +219,8 @@ export async function POST(req: NextRequest) {
 
     const parsedUnknown: unknown = JSON.parse(cleanedJson);
     const rawItems: Array<{ q: RawZipQuestion; subtopicHint: string }> = [];
-    let detectedSubject = subjectInput;
-    let detectedChapter = chapterInput;
+    let jsonDeclaredSubject = "";
+    let jsonDeclaredChapter = "";
 
     if (Array.isArray(parsedUnknown)) {
       for (const item of parsedUnknown) {
@@ -206,11 +230,11 @@ export async function POST(req: NextRequest) {
       }
     } else if (parsedUnknown && typeof parsedUnknown === "object") {
       const root = parsedUnknown as RawZipRoot;
-      if (!detectedSubject && typeof root.subject === "string") {
-        detectedSubject = root.subject.trim();
+      if (typeof root.subject === "string" && root.subject.trim()) {
+        jsonDeclaredSubject = root.subject.trim();
       }
-      if (!detectedChapter && typeof root.chapter === "string") {
-        detectedChapter = root.chapter.trim();
+      if (typeof root.chapter === "string" && root.chapter.trim()) {
+        jsonDeclaredChapter = root.chapter.trim();
       }
       if (Array.isArray(root.topics)) {
         for (const t of root.topics) {
@@ -236,9 +260,70 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const subject = detectedSubject || "General";
-    const chapter = detectedChapter || "General";
-    const bankId = bankIdInput || makeChapterBankId(subject, chapter);
+    // Auto-detect exact Yakeen 3.0 Subject & Chapter so accidental wrong-folder uploads never happen!
+    const sampleCorpus = [
+      jsonDeclaredSubject,
+      jsonDeclaredChapter,
+      zipFile.name.replace(/[_-]+/g, " "),
+      ...rawItems.slice(0, 35).map((x) => `${x.q.subtopic || ""} ${x.q.topic || ""} ${x.subtopicHint || ""}`),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    const STOP_WORDS = new Set([
+      "and", "the", "for", "with", "from", "into", "basic", "some", "principles",
+      "chapter", "neet", "qbank", "zip", "dpp", "class", "part", "unit", "general",
+    ]);
+
+    let autoMatched: { subject: string; chapter: string; bankId: string; score: number } | null = null;
+    for (const cat of chaptersCatalog) {
+      const chapLower = cat.chapter.toLowerCase();
+      let score = 0;
+
+      // Strongest signal: JSON explicitly names this chapter (or close match)
+      if (jsonDeclaredChapter) {
+        const jChap = jsonDeclaredChapter.toLowerCase();
+        if (jChap === chapLower || jChap.includes(chapLower) || chapLower.includes(jChap)) {
+          score += 50;
+        }
+      }
+
+      // Strong signal: ZIP filename or JSON subtopics match distinctive words of chapter name
+      const words = chapLower
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4 && !STOP_WORDS.has(w));
+      let matchedWords = 0;
+      for (const w of words) {
+        if (sampleCorpus.includes(w)) {
+          matchedWords += 1;
+          score += 6;
+        }
+      }
+      if (words.length > 0 && matchedWords === words.length) {
+        score += 15;
+      }
+      if (
+        jsonDeclaredSubject &&
+        cat.subject.toLowerCase() === jsonDeclaredSubject.toLowerCase()
+      ) {
+        score += 10;
+      }
+
+      if (score >= 12 && (!autoMatched || score > autoMatched.score)) {
+        autoMatched = { ...cat, score };
+      }
+    }
+
+    const subject = autoMatched?.subject || jsonDeclaredSubject || subjectInput || "General";
+    const chapter = autoMatched?.chapter || jsonDeclaredChapter || chapterInput || "General";
+    const bankId =
+      autoMatched?.bankId ||
+      (jsonDeclaredChapter ? makeChapterBankId(subject, chapter) : bankIdInput || makeChapterBankId(subject, chapter));
+    const autoRouted = Boolean(
+      autoMatched &&
+        (autoMatched.chapter.toLowerCase() !== chapterInput.toLowerCase() ||
+          autoMatched.subject.toLowerCase() !== subjectInput.toLowerCase())
+    );
     const dateISO = getTodayIST();
 
     // Upload referenced images to Backblaze B2 (deduplicated by zip entry name)
@@ -283,9 +368,12 @@ export async function POST(req: NextRequest) {
       const prompt = String(q.prompt || q.q || q.question || "").trim();
       if (!prompt) continue;
 
-      const subtopic =
+      const baseSub =
         String(q.subtopic || q.topic || subtopicHint || "General Concept").trim() ||
         "General Concept";
+      const microSub = String(q.microtopic || q.sub_subtopic || "").trim();
+      const subtopic =
+        microSub && !baseSub.includes(">") ? `${baseSub} > ${microSub}` : baseSub;
 
       const imageRef = q.imageKey || q.imageFile || q.imagePath || q.image;
       const imageKey = await resolveAndUploadImage(imageRef);
@@ -395,6 +483,9 @@ export async function POST(req: NextRequest) {
       duplicateSkipped: removedCount,
       uploadedImagesCount,
       subtopics,
+      autoRouted,
+      targetSubject: subject,
+      targetChapter: chapter,
     });
   } catch (err) {
     return NextResponse.json(

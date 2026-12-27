@@ -629,7 +629,7 @@ export function buildMasterAiZipBuilderPrompt(subject: string, chapter: string):
     `I have uploaded the merged DPP / Practice Sheet / Module PDF(s) for this chapter.`,
     `Please execute Python (using PyMuPDF / fitz + zipfile) to do ALL 4 steps automatically and give me ONE downloadable ZIP file named "${chapter.toLowerCase().replace(/[^a-z0-9]+/g, "_")}_qbank.zip":`,
     ``,
-    `1. CLASSIFY BY NCERT SUB-TOPIC: Read every question in the PDF(s), fix OCR typos, and assign each question to its exact NCERT sub-topic (4 to 10 clean sub-topics across the chapter).`,
+    `1. CLASSIFY INTO 2-LEVEL SUB-TOPIC > MICRO-TOPIC: Read every question in the PDF(s), fix OCR typos, and tag every question using the exact 2-level hierarchy "Main NCERT Sub-Topic > Detailed Micro-Topic" (e.g. "Blood: Plasma & Formed Elements > WBCs (Granulocytes & Agranulocytes)" or "Cardiac Cycle > Joint Diastole & Heart Sounds"). Use 4-8 Main Sub-Topics and 2-5 Detailed Micro-Topics under each Main Sub-Topic so nothing is overcrowded.`,
     `2. ADD CURIOSITY + NCERT TRAP QUESTIONS: For each sub-topic, add 3-5 fresh NTA-pattern NCERT-line / Statement-I & II / Assertion-Reason / Curiosity MCQs so every sub-topic is fully mastered during class.`,
     `3. EXTRACT ALL DIAGRAMS / GRAPHS / ORGANIC STRUCTURES: Whenever a question contains a figure, graph, circuit, biological diagram, or chemical structure, crop/extract that image cleanly and save it inside an "images/" folder as "images/q<number>.png" (e.g. "images/q12.png"). Reference it in JSON using "imageFile": "images/q12.png" (leave "imageFile": null if text-only).`,
     `4. BUILD ONE ZIP ARCHIVE: Save "questions.json" + the "images/" folder together inside ONE .zip file with this exact JSON schema:`,
@@ -638,7 +638,7 @@ export function buildMasterAiZipBuilderPrompt(subject: string, chapter: string):
     `  "chapter": "${chapter}",`,
     `  "questions": [`,
     `    {`,
-    `      "subtopic": "Exact NCERT Sub-topic Name",`,
+    `      "subtopic": "Main NCERT Sub-Topic > Detailed Micro-Topic",`,
     `      "difficulty": "Easy" | "Medium" | "Hard",`,
     `      "tag": "dpp" | "pyq" | "nta_mcq" | "curiosity" | "ncert_trap",`,
     `      "prompt": "Full clean question text",`,
@@ -777,4 +777,18 @@ export function enforceNonOverlappingMarkers(
     }
   }
   return out;
+}
+
+export function splitSubtopicHierarchy(rawSubtopic: string): {
+  main: string;
+  micro: string | null;
+} {
+  const clean = (rawSubtopic || "General Concept").trim();
+  const sepMatch = clean.match(/\s*(?:>|::|→|»)\s*/);
+  if (sepMatch && sepMatch.index !== undefined) {
+    const main = clean.slice(0, sepMatch.index).trim() || "General Concept";
+    const micro = clean.slice(sepMatch.index + sepMatch[0].length).trim() || null;
+    return { main, micro };
+  }
+  return { main: clean || "General Concept", micro: null };
 }

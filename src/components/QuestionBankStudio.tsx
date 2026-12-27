@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   BookMarked,
   Check,
   CheckCircle2,
@@ -31,6 +32,7 @@ import {
   parseImportedQuestions,
   QUESTION_TAG_META,
   resolveQuestionImageSrc,
+  splitSubtopicHierarchy,
   type BankQuestion,
   type ChapterOption,
   type ChapterQuestionBankPayload,
@@ -125,6 +127,10 @@ export function QuestionBankStudio({
   const chapterQuestions = useMemo(() => activeBank?.questions ?? [], [activeBank]);
 
   const [subtopicFilter, setSubtopicFilter] = useState<string>("ALL");
+  const [microtopicFilter, setMicrotopicFilter] = useState<string>("ALL");
+  const [showMovePanel, setShowMovePanel] = useState<boolean>(false);
+  const [moveTargetSubject, setMoveTargetSubject] = useState<string>("Zoology");
+  const [moveTargetChapter, setMoveTargetChapter] = useState<string>("");
   const [difficultyFilter, setDifficultyFilter] = useState<"ALL" | QuestionDifficulty>("ALL");
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
@@ -185,18 +191,43 @@ export function QuestionBankStudio({
     [allQuestions]
   );
 
-  const chapterSubtopics = useMemo(() => {
-    const set = new Set<string>();
+  const mainSubtopicCounts = useMemo(() => {
+    const map = new Map<string, number>();
     for (const q of chapterQuestions) {
-      if (q.subtopic.trim()) set.add(q.subtopic.trim());
+      const { main } = splitSubtopicHierarchy(q.subtopic);
+      map.set(main, (map.get(main) ?? 0) + 1);
     }
-    return ["ALL", ...Array.from(set)];
+    return map;
   }, [chapterQuestions]);
+
+  const chapterSubtopics = useMemo(
+    () => ["ALL", ...Array.from(mainSubtopicCounts.keys())],
+    [mainSubtopicCounts]
+  );
+
+  const microtopicCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    if (subtopicFilter === "ALL") return map;
+    for (const q of chapterQuestions) {
+      const { main, micro } = splitSubtopicHierarchy(q.subtopic);
+      if (main === subtopicFilter && micro) {
+        map.set(micro, (map.get(micro) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [chapterQuestions, subtopicFilter]);
+
+  const activeMicrotopics = useMemo(
+    () => (microtopicCounts.size > 0 ? ["ALL", ...Array.from(microtopicCounts.keys())] : []),
+    [microtopicCounts]
+  );
 
   const filteredChapterQuestions = useMemo(() => {
     const query = externalSearchQuery.trim().toLowerCase();
     return chapterQuestions.filter((q) => {
-      if (subtopicFilter !== "ALL" && q.subtopic !== subtopicFilter) return false;
+      const { main, micro } = splitSubtopicHierarchy(q.subtopic);
+      if (subtopicFilter !== "ALL" && main !== subtopicFilter) return false;
+      if (microtopicFilter !== "ALL" && micro !== microtopicFilter) return false;
       if (difficultyFilter !== "ALL" && q.difficulty !== difficultyFilter) return false;
       if (query) {
         const hit =
@@ -208,7 +239,7 @@ export function QuestionBankStudio({
       }
       return true;
     });
-  }, [chapterQuestions, subtopicFilter, difficultyFilter, externalSearchQuery]);
+  }, [chapterQuestions, subtopicFilter, microtopicFilter, difficultyFilter, externalSearchQuery]);
 
   async function uploadImageToB2(file: File, targetBankId: string): Promise<string | null> {
     if (isLocked) {
@@ -536,6 +567,12 @@ export function QuestionBankStudio({
       fd.append("subject", effectiveSubject);
       fd.append("chapter", activeChapter?.chapter || "General");
       fd.append("bankId", activeBankId);
+      fd.append(
+        "chaptersCatalog",
+        JSON.stringify(
+          chapters.map((c) => ({ subject: c.subject, chapter: c.chapter, bankId: c.bankId }))
+        )
+      );
 
       const res = await fetch("/api/qbank/import-zip", {
         method: "POST",
@@ -548,6 +585,9 @@ export function QuestionBankStudio({
         duplicateSkipped?: number;
         uploadedImagesCount?: number;
         subtopics?: string[];
+        autoRouted?: boolean;
+        targetSubject?: string;
+        targetChapter?: string;
         error?: string;
       };
       if (!res.ok || !data.ok || !data.bank) {
@@ -558,7 +598,16 @@ export function QuestionBankStudio({
 
       // Sync into client state immediately (backend already saved permanently to Supabase)
       await onSaveBank(data.bank);
-      const msg = `+${data.addedCount ?? 0}টি প্রশ্ন ও ${data.uploadedImagesCount ?? 0}টি ছবি অটো যুক্ত হয়েছে (${data.subtopics?.length ?? 0} সাব-টপিক) ✓`;
+      if (data.targetSubject && data.targetChapter) {
+        setSelectedSubject(data.targetSubject);
+        setSelectedChapterName(data.targetChapter);
+        setSubtopicFilter("ALL");
+        setMicrotopicFilter("ALL");
+      }
+      const routeNote = data.autoRouted
+        ? ` → অটো-ডিটেক্ট হয়ে "${data.targetSubject} · ${data.targetChapter}"-এ সেভ হয়েছে`
+        : "";
+      const msg = `+${data.addedCount ?? 0}টি প্রশ্ন ও ${data.uploadedImagesCount ?? 0}টি ছবি যুক্ত হয়েছে (${data.subtopics?.length ?? 0} সাব-টপিক)${routeNote} ✓`;
       setZipSummary(msg);
       onNotify(msg);
       setActiveTab("browse");
@@ -567,6 +616,59 @@ export function QuestionBankStudio({
       onNotify("Network error while importing ZIP");
     } finally {
       setZipBusy(false);
+    }
+  }
+
+  async function handleMoveChapterBank() {
+    if (!activeBank || activeBank.questions.length === 0) return;
+    const targetChapObj =
+      chapters.find((c) => c.subject === moveTargetSubject && c.chapter === moveTargetChapter) ??
+      chapters.find((c) => c.subject === moveTargetSubject);
+    if (!targetChapObj) {
+      onNotify("সঠিক Target Chapter সিলেক্ট করো");
+      return;
+    }
+    if (targetChapObj.bankId === activeBank.bankId) {
+      onNotify("একই চ্যাপ্টার সিলেক্ট করা আছে — অন্য চ্যাপ্টার বেছে নাও");
+      return;
+    }
+
+    setSavingBusy(true);
+    try {
+      const movedQs = activeBank.questions.map((q) => ({
+        ...q,
+        subject: targetChapObj.subject,
+        chapter: targetChapObj.chapter,
+      }));
+      const targetExisting = banksById[targetChapObj.bankId]?.questions ?? [];
+      const { unique: mergedTargetQs } = deduplicateQuestions(movedQs, targetExisting);
+      const nowIso = new Date().toISOString();
+
+      await onSaveBank({
+        version: 1,
+        bankId: targetChapObj.bankId,
+        subject: targetChapObj.subject,
+        chapter: targetChapObj.chapter,
+        questions: mergedTargetQs,
+        updatedAt: nowIso,
+      });
+
+      await onSaveBank({
+        ...activeBank,
+        questions: [],
+        updatedAt: nowIso,
+      });
+
+      setShowMovePanel(false);
+      setSelectedSubject(targetChapObj.subject);
+      setSelectedChapterName(targetChapObj.chapter);
+      setSubtopicFilter("ALL");
+      setMicrotopicFilter("ALL");
+      onNotify(
+        `${movedQs.length}টি প্রশ্ন "${targetChapObj.subject} · ${targetChapObj.chapter}"-এ সফলভাবে মুভ হয়েছে ✓`
+      );
+    } finally {
+      setSavingBusy(false);
     }
   }
 
@@ -867,14 +969,41 @@ export function QuestionBankStudio({
           ))}
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportBankJson}
-          className="px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-[#EEF1E6] border border-[#E6E4DC] text-xs font-semibold text-[#2C3618] inline-flex items-center gap-1.5 transition"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Export JSON</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            disabled={savingBusy || chapterQuestions.length === 0}
+            onClick={() => {
+              const defaultSub = effectiveSubject === "Botany" ? "Zoology" : effectiveSubject;
+              setMoveTargetSubject(defaultSub);
+              const firstChap = chapters.find((c) => c.subject === defaultSub);
+              setMoveTargetChapter(firstChap?.chapter || "");
+              setShowMovePanel((v) => !v);
+            }}
+            title="Move wrongly uploaded questions to the correct Subject & Chapter"
+            className="px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5 disabled:opacity-40 transition"
+          >
+            <ArrowRightLeft className="w-3.5 h-3.5" />
+            <span>Move Chapter</span>
+          </button>
+          <button
+            type="button"
+            disabled={savingBusy || chapterQuestions.length < 2}
+            onClick={() => void handleCleanDuplicates()}
+            title="Remove duplicate & overlapping questions in this chapter"
+            className="px-3 py-1.5 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CE] border border-[#C9D3B2] text-xs font-semibold text-[#2C3618] disabled:opacity-40 transition"
+          >
+            Clean Duplicates
+          </button>
+          <button
+            type="button"
+            onClick={handleExportBankJson}
+            className="px-3 py-1.5 rounded-full bg-[#FAF9F6] hover:bg-[#EEF1E6] border border-[#E6E4DC] text-xs font-semibold text-[#2C3618] inline-flex items-center gap-1.5 transition"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Export JSON</span>
+          </button>
+        </div>
       </div>
 
       {/* Chapter Picker Bar */}
@@ -930,29 +1059,137 @@ export function QuestionBankStudio({
         </div>
       )}
 
+      {/* 1-Click Fix: Move Wrongly Uploaded Chapter Questions */}
+      {showMovePanel && chapterQuestions.length > 0 && (
+        <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-xs font-bold text-amber-950">
+              ভুল চ্যাপ্টারে আপলোড হয়ে গেছে? ({chapterQuestions.length}টি প্রশ্ন সঠিক চ্যাপ্টারে মুভ করো)
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowMovePanel(false)}
+              className="p-1 rounded-lg hover:bg-amber-100 text-amber-900"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+            <div className="md:col-span-4">
+              <label className="block text-[10px] font-bold uppercase text-amber-900 mb-1">
+                Correct Subject
+              </label>
+              <select
+                value={moveTargetSubject}
+                onChange={(e) => {
+                  const ns = e.target.value;
+                  setMoveTargetSubject(ns);
+                  const fc = chapters.find((c) => c.subject === ns);
+                  setMoveTargetChapter(fc?.chapter || "");
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-semibold text-[#18181B]"
+              >
+                {subjects.map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-5">
+              <label className="block text-[10px] font-bold uppercase text-amber-900 mb-1">
+                Correct Chapter
+              </label>
+              <select
+                value={moveTargetChapter}
+                onChange={(e) => setMoveTargetChapter(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white border border-amber-300 text-xs font-semibold text-[#18181B]"
+              >
+                {chapters
+                  .filter((c) => c.subject === moveTargetSubject)
+                  .map((c) => (
+                    <option key={c.bankId} value={c.chapter}>
+                      {c.chapter}
+                    </option>
+                  ))}
+              </select>
+            </div>
+            <div className="md:col-span-3">
+              <button
+                type="button"
+                disabled={savingBusy}
+                onClick={() => void handleMoveChapterBank()}
+                className="w-full py-2 px-3 rounded-xl bg-[#2C3618] hover:bg-[#3B4B1B] text-white text-xs font-bold transition disabled:opacity-50"
+              >
+                {savingBusy ? "Moving..." : `Move ${chapterQuestions.length} Qs →`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* TAB 1: BROWSE & PRACTICE */}
       {activeTab === "browse" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {chapterSubtopics.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-                {chapterSubtopics.map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => {
-                      setSubtopicFilter(st);
-                      setVisibleCount(PAGE_SIZE);
-                    }}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition ${
-                      subtopicFilter === st
-                        ? "bg-[#4A5D23] text-white"
-                        : "bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#3F4238]"
-                    }`}
-                  >
-                    {st === "ALL" ? `All Sub-Topics (${chapterQuestions.length})` : st}
-                  </button>
-                ))}
+              <div className="w-full space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {chapterSubtopics.map((st) => {
+                    const cnt =
+                      st === "ALL" ? chapterQuestions.length : (mainSubtopicCounts.get(st) ?? 0);
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => {
+                          setSubtopicFilter(st);
+                          setMicrotopicFilter("ALL");
+                          setVisibleCount(PAGE_SIZE);
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                          subtopicFilter === st
+                            ? "bg-[#4A5D23] text-white shadow-sm"
+                            : "bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#3F4238]"
+                        }`}
+                      >
+                        {st === "ALL" ? `All Sub-Topics (${cnt})` : `${st} (${cnt})`}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Level-2 Micro-Topic Drill-Down (Subtitle under Subtitle!) */}
+                {activeMicrotopics.length > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pl-3 border-l-2 border-[#4A5D23]/40">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#5A5D54] mr-1">
+                      Micro-Topics:
+                    </span>
+                    {activeMicrotopics.map((mt) => {
+                      const mCnt =
+                        mt === "ALL"
+                          ? mainSubtopicCounts.get(subtopicFilter) ?? 0
+                          : microtopicCounts.get(mt) ?? 0;
+                      return (
+                        <button
+                          key={mt}
+                          type="button"
+                          onClick={() => {
+                            setMicrotopicFilter(mt);
+                            setVisibleCount(PAGE_SIZE);
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                            microtopicFilter === mt
+                              ? "bg-[#2C3618] text-white"
+                              : "bg-[#EEF1E6] text-[#2C3618] hover:bg-[#DFE6CE]"
+                          }`}
+                        >
+                          {mt === "ALL" ? `All (${mCnt})` : `${mt} (${mCnt})`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
