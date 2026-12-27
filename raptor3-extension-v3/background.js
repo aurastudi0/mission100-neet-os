@@ -1,11 +1,11 @@
 const API_BASE = "https://hi.helloaura.in";
 
 const STUDY_KEYWORDS = [
-  "neet", "physics", "chemistry", "biology", "botany", "zoology",
-  "organic", "inorganic", "physical chemistry", "ncert", "yakeen",
-  "physics wallah", "pw", "lecture", "one shot", "oneshot", "class 11",
-  "class 12", "pyq", "dpp", "kinematics", "thermodynamics", "electrostatics",
-  "magnetism", "optics", "genetics", "cell", "plant", "human physiology",
+  "neet", "yakeen", "physics wallah", "pw", "ncert",
+  "organic chemistry", "inorganic chemistry", "physical chemistry",
+  "botany", "zoology", "neet pyq", "neet dpp", "neet 2027", "neet 2026",
+  "kinematics", "thermodynamics", "electrostatics", "magnetism", "ray optics",
+  "wave optics", "genetics", "plant physiology", "human physiology",
   "goc", "iupac", "hydrocarbon", "isomerism", "aldehydes", "biomolecules",
   "mr sir", "pankaj sir", "amit mahajan", "tarun sir", "samapti", "alakh",
   "stream.testuk.org", "vedstudy"
@@ -19,15 +19,31 @@ const NON_STUDY_KEYWORDS = [
   "coke studio", "bollywood song", "bengali song", "rabindra sangeet"
 ];
 
+// Other non-NEET study/learning topics on YouTube should NEVER be blocked or treated as NEET class gate
+const OTHER_STUDY_EXCLUSIONS = [
+  "coding", "programming", "javascript", "typescript", "python", "react",
+  "next.js", "nextjs", "html", "css", "tailwind", "node.js", "sql", "supabase",
+  "web development", "full stack", "dsa", "leetcode", "git", "github",
+  "english grammar", "spoken english", "upsc", "ssc", "banking", "ca foundation",
+  "stock market", "trading", "excel", "tally", "photoshop", "video editing",
+  "motivation", "strategy", "timetable", "study vlog", "day in my life"
+];
+
 function classifyTab(url, title) {
   const u = (url || "").toLowerCase();
   const t = (title || "").toLowerCase();
 
   if (u.includes("stream.testuk.org")) {
-    return { isStudy: true, reason: "Vedstudy Lecture Platform" };
+    return { isStudy: true, platform: "vedstudy", reason: "Vedstudy Lecture Platform" };
   }
   if (!u.includes("youtube.com/watch")) {
-    return { isStudy: false, reason: "Not a watch page" };
+    return { isStudy: false, platform: "other", reason: "Not a watch page" };
+  }
+
+  for (const kw of OTHER_STUDY_EXCLUSIONS) {
+    if (t.includes(kw)) {
+      return { isStudy: false, platform: "youtube", reason: "Other Study Content (Never Blocked)" };
+    }
   }
 
   let studyScore = 0;
@@ -40,17 +56,26 @@ function classifyTab(url, title) {
   }
 
   if (studyScore >= 2 && studyScore >= songScore) {
-    return { isStudy: true, reason: "NEET Study Lecture Detected" };
+    return { isStudy: true, platform: "youtube", reason: "NEET Study Lecture Detected (Non-Blocking)" };
   }
   if (songScore > 0) {
-    return { isStudy: false, reason: "Song / Entertainment Ignored" };
+    return { isStudy: false, platform: "youtube", reason: "Song / Entertainment Ignored" };
   }
-  return { isStudy: false, reason: "Non-Study YouTube Tab" };
+  return { isStudy: false, platform: "youtube", reason: "General YouTube Tab (Not Blocked)" };
 }
 
 async function getSyncKey() {
   const res = await chrome.storage.local.get(["raptorSyncKey"]);
   return (res.raptorSyncKey || "").trim();
+}
+
+async function getSettings() {
+  const res = await chrome.storage.local.get(["youtubeAutoGate", "mutedVideoIds"]);
+  return {
+    // Default FALSE so YouTube NEVER blocks other study content!
+    youtubeAutoGate: Boolean(res.youtubeAutoGate === true),
+    mutedVideoIds: Array.isArray(res.mutedVideoIds) ? res.mutedVideoIds : [],
+  };
 }
 
 async function evaluateMultiTabPriority() {
@@ -68,7 +93,6 @@ async function evaluateMultiTabPriority() {
     }
   }
 
-  // Multi-tab rule: if ANY study tab is open, prioritize Study tab even if a song tab is also open!
   const chosenStudyTab =
     studyTabs.find((t) => t.active) || studyTabs[0] || null;
 
@@ -89,7 +113,32 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       if (msg.type === "CLASSIFY_TAB") {
         const verdict = classifyTab(msg.url, msg.title);
         const multiTab = await evaluateMultiTabPriority();
-        sendResponse({ ok: true, verdict, multiTab });
+        const settings = await getSettings();
+        sendResponse({ ok: true, verdict, multiTab, settings });
+        return;
+      }
+
+      if (msg.type === "GET_SETTINGS") {
+        const settings = await getSettings();
+        sendResponse({ ok: true, settings });
+        return;
+      }
+
+      if (msg.type === "SET_YOUTUBE_GATE_MODE") {
+        const enabled = Boolean(msg.enabled);
+        await chrome.storage.local.set({ youtubeAutoGate: enabled });
+        sendResponse({ ok: true, youtubeAutoGate: enabled });
+        return;
+      }
+
+      if (msg.type === "MUTE_VIDEO_ID") {
+        const vidId = String(msg.timelineId || "").trim();
+        const settings = await getSettings();
+        const nextMuted = vidId
+          ? Array.from(new Set([...settings.mutedVideoIds, vidId])).slice(-100)
+          : settings.mutedVideoIds;
+        await chrome.storage.local.set({ mutedVideoIds: nextMuted });
+        sendResponse({ ok: true, mutedVideoIds: nextMuted });
         return;
       }
 
@@ -150,6 +199,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 
       if (msg.type === "GET_POPUP_STATE") {
         const multiTab = await evaluateMultiTabPriority();
+        const settings = await getSettings();
         const stored = await chrome.storage.local.get([
           "raptorSyncKey",
           "mission100LastTimeline",
@@ -158,6 +208,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           ok: true,
           hasKey: Boolean(stored.raptorSyncKey),
           multiTab,
+          settings,
           lastTimeline: stored.mission100LastTimeline || null,
         });
         return;

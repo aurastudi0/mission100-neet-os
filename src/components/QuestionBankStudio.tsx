@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -13,8 +13,11 @@ import {
   FolderArchive,
   ImagePlus,
   Loader2,
+  Pause,
+  Play,
   Plus,
   RotateCcw,
+  Timer,
   Sparkles,
   Star,
   Trash2,
@@ -28,6 +31,9 @@ import {
   createQuestionId,
   deduplicateQuestions,
   DIFFICULTY_META,
+  formatSecToMMSS,
+  formatSolveTime,
+  getNeetPaceMeta,
   makeChapterBankId,
   parseImportedQuestions,
   QUESTION_TAG_META,
@@ -134,8 +140,26 @@ export function QuestionBankStudio({
   const [difficultyFilter, setDifficultyFilter] = useState<"ALL" | QuestionDifficulty>("ALL");
   const [visibleCount, setVisibleCount] = useState<number>(PAGE_SIZE);
 
-  // Practice interaction state
+  // Practice interaction state + Individual Question Solve Timer
   const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>({});
+  const [activeTimerQId, setActiveTimerQId] = useState<string | null>(null);
+  const [elapsedByQId, setElapsedByQId] = useState<Record<string, number>>({});
+  const [solveTimeByQId, setSolveTimeByQId] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (!activeTimerQId) return;
+    if (selectedAnswers[activeTimerQId] !== undefined) {
+      setActiveTimerQId(null);
+      return;
+    }
+    const id = window.setInterval(() => {
+      setElapsedByQId((prev) => ({
+        ...prev,
+        [activeTimerQId]: (prev[activeTimerQId] ?? 0) + 1,
+      }));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeTimerQId, selectedAnswers]);
   const [savingBusy, setSavingBusy] = useState(false);
   const [zipBusy, setZipBusy] = useState(false);
   const [zipSummary, setZipSummary] = useState<string>("");
@@ -343,7 +367,13 @@ export function QuestionBankStudio({
   }
 
   async function handleAnswerOption(bankId: string, question: BankQuestion, chosenIdx: number) {
+    if (selectedAnswers[question.id] !== undefined) return;
+    const solvedSec = Math.max(1, elapsedByQId[question.id] ?? 1);
     setSelectedAnswers((prev) => ({ ...prev, [question.id]: chosenIdx }));
+    setSolveTimeByQId((prev) => ({ ...prev, [question.id]: solvedSec }));
+    if (activeTimerQId === question.id) {
+      setActiveTimerQId(null);
+    }
     if (isLocked) return;
 
     const bank = banksById[bankId];
@@ -352,10 +382,16 @@ export function QuestionBankStudio({
     const isRight = chosenIdx === question.correctIndex;
     const nextQuestions = bank.questions.map((item) => {
       if (item.id !== question.id) return item;
+      const prevBest = item.bestSolveTimeSec;
+      const nextBest = prevBest ? Math.min(prevBest, solvedSec) : solvedSec;
+      const nextTotal = (item.totalSolveTimeSec ?? 0) + solvedSec;
       return {
         ...item,
         solvedCount: item.solvedCount + 1,
         wrongCount: isRight ? item.wrongCount : item.wrongCount + 1,
+        lastSolveTimeSec: solvedSec,
+        bestSolveTimeSec: nextBest,
+        totalSolveTimeSec: nextTotal,
         lastAttemptedDate: selectedDate,
       };
     });
@@ -365,8 +401,25 @@ export function QuestionBankStudio({
       bank.subject,
       bank.chapter,
       nextQuestions,
-      isRight ? "Correct ✓" : "Added to Wrong Vault for revision"
+      isRight
+        ? `Correct ✓ (${formatSolveTime(solvedSec)})`
+        : `Wrong (${formatSolveTime(solvedSec)}) · Added to Wrong Vault`
     );
+  }
+
+  function handleRetryQuestion(questionId: string) {
+    setSelectedAnswers((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
+    setSolveTimeByQId((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
+    setElapsedByQId((prev) => ({ ...prev, [questionId]: 0 }));
+    setActiveTimerQId(questionId);
   }
 
   async function handleToggleImportant(bankId: string, questionId: string) {
@@ -749,15 +802,31 @@ export function QuestionBankStudio({
     const diffMeta = DIFFICULTY_META[q.difficulty] ?? DIFFICULTY_META.Medium;
     const imgSrc = resolveQuestionImageSrc(q.imageKey);
 
+    const isTimerRunning = activeTimerQId === q.id && !hasAnswered;
+    const liveElapsed = elapsedByQId[q.id] ?? 0;
+    const lockedSolveSec = solveTimeByQId[q.id];
+    const paceMeta = getNeetPaceMeta(lockedSolveSec ?? liveElapsed);
+    const avgSolveSec =
+      q.solvedCount > 0 && q.totalSolveTimeSec
+        ? Math.round(q.totalSolveTimeSec / q.solvedCount)
+        : undefined;
+
     return (
       <div
         key={q.id}
+        onPointerDown={() => {
+          if (!hasAnswered && activeTimerQId !== q.id) {
+            setActiveTimerQId(q.id);
+          }
+        }}
         onPaste={(e) => {
           if (!isLocked) {
             handlePasteScreenshot(e, (file) => void handleAttachImageToExisting(bankId, q.id, file));
           }
         }}
-        className="rounded-2xl border border-[#E6E4DC] bg-white p-4 shadow-sm space-y-3"
+        className={`rounded-2xl border bg-white p-4 shadow-sm space-y-3 transition ${
+          isTimerRunning ? "border-[#4A5D23] ring-1 ring-[#4A5D23]/20" : "border-[#E6E4DC]"
+        }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -787,6 +856,59 @@ export function QuestionBankStudio({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {/* Individual Question Live Solve Timer */}
+            {hasAnswered && lockedSolveSec ? (
+              <div className="inline-flex items-center gap-1">
+                <span
+                  title="Time taken to solve this question"
+                  className={`px-2 py-1 rounded-lg border text-[10px] font-bold tabular-nums inline-flex items-center gap-1 ${paceMeta.pillClass}`}
+                >
+                  <Timer className="w-3 h-3" />
+                  {formatSolveTime(lockedSolveSec)} · {paceMeta.label}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleRetryQuestion(q.id);
+                  }}
+                  title="Retry & Re-time this question"
+                  className="px-2 py-1 rounded-lg bg-[#FAF9F6] hover:bg-[#EEF1E6] border border-[#E6E4DC] text-[10px] font-semibold text-[#2C3618] transition"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActiveTimerQId(isTimerRunning ? null : q.id);
+                }}
+                title={isTimerRunning ? "Pause question timer" : "Start individual question timer"}
+                className={`px-2 py-1 rounded-lg border text-[10px] font-bold tabular-nums inline-flex items-center gap-1 transition ${
+                  isTimerRunning
+                    ? liveElapsed > 75
+                      ? "bg-[#FDF2F2] border-[#F5C6C8] text-[#CC1D24]"
+                      : liveElapsed > 45
+                      ? "bg-amber-50 border-amber-300 text-amber-900"
+                      : "bg-[#EEF1E6] border-[#4A5D23] text-[#2C3618]"
+                    : "bg-[#FAF9F6] hover:bg-[#EEF1E6] border-[#E6E4DC] text-[#5A5D54]"
+                }`}
+              >
+                <Timer className={`w-3 h-3 ${isTimerRunning ? "animate-pulse" : ""}`} />
+                <span>{liveElapsed > 0 || isTimerRunning ? formatSecToMMSS(liveElapsed) : "Timer"}</span>
+                {isTimerRunning ? <Pause className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
+              </button>
+            )}
+            {!hasAnswered && q.lastSolveTimeSec && (
+              <span
+                title={`Last solved in ${formatSolveTime(q.lastSolveTimeSec)}${q.bestSolveTimeSec ? ` · Best: ${formatSolveTime(q.bestSolveTimeSec)}` : ""}`}
+                className="hidden sm:inline-flex px-2 py-1 rounded-lg bg-[#F2F1EC] text-[#5A5D54] text-[10px] font-semibold tabular-nums"
+              >
+                Last {formatSolveTime(q.lastSolveTimeSec)}
+              </span>
+            )}
             {!isLocked && (
               <label
                 title="Attach or Ctrl+V Diagram / Graph Image (Backblaze B2)"
@@ -918,11 +1040,20 @@ export function QuestionBankStudio({
                 : "bg-[#FDF2F2] border-[#F5C6C8] text-[#18181B]"
             }`}
           >
-            <strong className={isRight ? "text-[#4A5D23]" : "text-[#CC1D24]"}>
-              {isRight
-                ? "Correct ✓"
-                : `Wrong — Correct Answer is ${OPTION_LETTERS[q.correctIndex]}`}
-            </strong>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className={isRight ? "text-[#4A5D23]" : "text-[#CC1D24]"}>
+                {isRight
+                  ? "Correct ✓"
+                  : `Wrong — Correct Answer is ${OPTION_LETTERS[q.correctIndex]}`}
+              </strong>
+              {lockedSolveSec && (
+                <span className="text-[11px] font-semibold text-[#5A5D54] tabular-nums">
+                  Solved in {formatSolveTime(lockedSolveSec)}
+                  {q.bestSolveTimeSec ? ` · Best ${formatSolveTime(q.bestSolveTimeSec)}` : ""}
+                  {avgSolveSec && q.solvedCount > 1 ? ` · Avg ${formatSolveTime(avgSolveSec)}` : ""}
+                </span>
+              )}
+            </div>
             {q.explanation ? <p className="mt-1 text-[#3F4238]">{q.explanation}</p> : null}
           </div>
         )}

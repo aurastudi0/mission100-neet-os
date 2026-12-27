@@ -21,6 +21,9 @@ export interface BankQuestion {
   isImportant: boolean;
   wrongCount: number;
   solvedCount: number;
+  lastSolveTimeSec?: number;
+  bestSolveTimeSec?: number;
+  totalSolveTimeSec?: number;
   lastAttemptedDate?: string;
   createdAt: string;
 }
@@ -143,6 +146,33 @@ export function formatSecToMMSS(sec: number): string {
     return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function formatSolveTime(sec: number): string {
+  const safe = Math.max(1, Math.round(sec));
+  if (safe < 60) return `${safe}s`;
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return s > 0 ? `${m}m ${s}s` : `${m}m`;
+}
+
+export function getNeetPaceMeta(sec: number): { label: string; pillClass: string } {
+  if (sec <= 45) {
+    return {
+      label: "Fast ⚡",
+      pillClass: "bg-[#EEF1E6] text-[#2C3618] border-[#C9D3B2]",
+    };
+  }
+  if (sec <= 75) {
+    return {
+      label: "Target ✓",
+      pillClass: "bg-amber-50 text-amber-900 border-amber-300",
+    };
+  }
+  return {
+    label: "Slow ⚠",
+    pillClass: "bg-[#FDF2F2] text-[#CC1D24] border-[#F5C6C8]",
+  };
 }
 
 export function buildMasterAiOrganizerPrompt(subject: string, chapter: string): string {
@@ -275,6 +305,18 @@ export function parseChapterBank(raw?: string | null): ChapterQuestionBankPayloa
           wrongCount: typeof rec.wrongCount === "number" && rec.wrongCount > 0 ? rec.wrongCount : 0,
           solvedCount:
             typeof rec.solvedCount === "number" && rec.solvedCount > 0 ? rec.solvedCount : 0,
+          lastSolveTimeSec:
+            typeof rec.lastSolveTimeSec === "number" && rec.lastSolveTimeSec > 0
+              ? Math.round(rec.lastSolveTimeSec)
+              : undefined,
+          bestSolveTimeSec:
+            typeof rec.bestSolveTimeSec === "number" && rec.bestSolveTimeSec > 0
+              ? Math.round(rec.bestSolveTimeSec)
+              : undefined,
+          totalSolveTimeSec:
+            typeof rec.totalSolveTimeSec === "number" && rec.totalSolveTimeSec > 0
+              ? Math.round(rec.totalSolveTimeSec)
+              : undefined,
           lastAttemptedDate:
             typeof rec.lastAttemptedDate === "string" ? rec.lastAttemptedDate : undefined,
           createdAt:
@@ -726,6 +768,13 @@ export function deduplicateQuestions(
             isImportant: kept[i].isImportant || q.isImportant,
             wrongCount: Math.max(kept[i].wrongCount, q.wrongCount),
             solvedCount: Math.max(kept[i].solvedCount, q.solvedCount),
+            lastSolveTimeSec: q.lastSolveTimeSec ?? kept[i].lastSolveTimeSec,
+            bestSolveTimeSec:
+              kept[i].bestSolveTimeSec && q.bestSolveTimeSec
+                ? Math.min(kept[i].bestSolveTimeSec, q.bestSolveTimeSec)
+                : q.bestSolveTimeSec ?? kept[i].bestSolveTimeSec,
+            totalSolveTimeSec:
+              (kept[i].totalSolveTimeSec ?? 0) + (q.totalSolveTimeSec ?? 0) || undefined,
           };
           keptKeys[i] = key;
           keptTokens[i] = tokens;

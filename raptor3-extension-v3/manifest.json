@@ -1,8 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "Mission 100 · Auto-Timeline & Question Bank v3.0",
-  "version": "3.0.0",
-  "description": "Permanent YouTube Chapters + Vedstudy (stream.testuk.org) Auto-Timeline + Study vs Song Multi-Tab Priority + In-Class Question Bank Quiz Gate.",
+  "name": "Mission 100 · YouTube Focus Blocker & Study OS v3.3",
+  "version": "3.3.0",
+  "description": "Blocks unnecessary YouTube feeds, Shorts, sidebars & comments (Search-Only + Distraction-Free One-Shot Player) + Vedstudy Auto-Timeline & Question Bank Quiz Gate.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["storage", "tabs", "activeTab"],
   "host_permissions": [
     "https://www.youtube.com/*",
@@ -14,9 +20,29 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Mission 100 v3.0"
+    "default_title": "Mission 100 v3.3",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/icon.svg"],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://stream.testuk.org/*"
+      ]
+    }
+  ],
   "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["focus-blocker.js"],
+      "run_at": "document_start"
+    },
     {
       "matches": [
         "https://www.youtube.com/*",

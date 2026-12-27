@@ -14,6 +14,7 @@ import {
   Rewind,
   Sparkles,
   Star,
+  Timer,
   Trash2,
   Upload,
   XCircle,
@@ -25,6 +26,8 @@ import {
   extractYouTubeVideoId,
   makePermanentVideoTimelineId,
   formatSecToMMSS,
+  formatSolveTime,
+  getNeetPaceMeta,
   makeChapterBankId,
   makeLectureTimelineId,
   QUESTION_TAG_META,
@@ -193,6 +196,8 @@ export function StudyPlayerStudio({
   const [activeGateQuestions, setActiveGateQuestions] = useState<BankQuestion[]>([]);
   const [gateIndex, setGateIndex] = useState<number>(0);
   const [gateAnswers, setGateAnswers] = useState<Record<string, number>>({});
+  const [gateElapsedSec, setGateElapsedSec] = useState<number>(0);
+  const [gateSolveTimes, setGateSolveTimes] = useState<Record<string, number>>({});
 
   const playerStageRef = useRef<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
@@ -334,6 +339,8 @@ export function StudyPlayerStudio({
       setActiveGateQuestions(picked);
       setGateIndex(0);
       setGateAnswers({});
+      setGateElapsedSec(0);
+      setGateSolveTimes({});
     },
     [activeBank, paceMode]
   );
@@ -579,8 +586,28 @@ export function StudyPlayerStudio({
     }
   }
 
+  const activeGateQuestionId = activeGateQuestions[gateIndex]?.id ?? null;
+  const isCurrentGateAnswered = Boolean(
+    activeGateQuestionId && gateAnswers[activeGateQuestionId] !== undefined
+  );
+
+  useEffect(() => {
+    setGateElapsedSec(0);
+  }, [activeGateSubtopic, activeGateQuestionId]);
+
+  useEffect(() => {
+    if (!activeGateSubtopic || !activeGateQuestionId || isCurrentGateAnswered) return;
+    const id = window.setInterval(() => {
+      setGateElapsedSec((prev) => prev + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeGateSubtopic, activeGateQuestionId, isCurrentGateAnswered]);
+
   async function handleGateAnswer(q: BankQuestion, chosenIdx: number) {
+    if (gateAnswers[q.id] !== undefined) return;
+    const solvedSec = Math.max(1, gateElapsedSec);
     setGateAnswers((prev) => ({ ...prev, [q.id]: chosenIdx }));
+    setGateSolveTimes((prev) => ({ ...prev, [q.id]: solvedSec }));
     if (isLocked || !activeBank) return;
     const isRight = chosenIdx === q.correctIndex;
     const nextQuestions = activeBank.questions.map((item) =>
@@ -589,6 +616,11 @@ export function StudyPlayerStudio({
             ...item,
             solvedCount: item.solvedCount + 1,
             wrongCount: isRight ? item.wrongCount : item.wrongCount + 1,
+            lastSolveTimeSec: solvedSec,
+            bestSolveTimeSec: item.bestSolveTimeSec
+              ? Math.min(item.bestSolveTimeSec, solvedSec)
+              : solvedSec,
+            totalSolveTimeSec: (item.totalSolveTimeSec ?? 0) + solvedSec,
             lastAttemptedDate: selectedDate,
           }
         : item
@@ -660,6 +692,11 @@ export function StudyPlayerStudio({
   }
 
   const currentGateQ = activeGateQuestions[gateIndex] ?? null;
+  const gateSolvedValues = Object.values(gateSolveTimes);
+  const gateAvgSec =
+    gateSolvedValues.length > 0
+      ? Math.round(gateSolvedValues.reduce((a, b) => a + b, 0) / gateSolvedValues.length)
+      : null;
 
   return (
     <div className="space-y-5">
@@ -979,9 +1016,32 @@ export function StudyPlayerStudio({
                     {activeGateSubtopic} · Question {gateIndex + 1} of {activeGateQuestions.length}
                   </h3>
                 </div>
-                <span className="px-3 py-1 rounded-full bg-[#FDF2F2] border border-[#F5C6C8] text-[11px] font-bold text-[#CC1D24]">
-                  No-Skip Boss Gate · Solve All {activeGateQuestions.length} Qs
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(() => {
+                    const lockedSec = gateSolveTimes[currentGateQ.id];
+                    const shownSec = lockedSec ?? gateElapsedSec;
+                    const pace = getNeetPaceMeta(shownSec);
+                    return (
+                      <span
+                        title="Individual Question Solve Timer"
+                        className={`px-2.5 py-1 rounded-full border text-[11px] font-bold tabular-nums inline-flex items-center gap-1 ${pace.pillClass}`}
+                      >
+                        <Timer className={`w-3.5 h-3.5 ${lockedSec === undefined ? "animate-pulse" : ""}`} />
+                        {lockedSec !== undefined
+                          ? `${formatSolveTime(lockedSec)} · ${pace.label}`
+                          : formatSecToMMSS(gateElapsedSec)}
+                      </span>
+                    );
+                  })()}
+                  {gateAvgSec !== null && (
+                    <span className="px-2.5 py-1 rounded-full bg-[#F2F1EC] border border-[#DFDDD4] text-[11px] font-bold text-[#2C3618] tabular-nums">
+                      Avg {formatSolveTime(gateAvgSec)}/Q
+                    </span>
+                  )}
+                  <span className="px-3 py-1 rounded-full bg-[#FDF2F2] border border-[#F5C6C8] text-[11px] font-bold text-[#CC1D24]">
+                    No-Skip Boss Gate · Solve All {activeGateQuestions.length} Qs
+                  </span>
+                </div>
               </div>
 
               <div className="rounded-2xl bg-white border border-[#E6E4DC] p-4 shadow-sm space-y-3">
@@ -1064,9 +1124,18 @@ export function StudyPlayerStudio({
                   })}
                 </div>
 
-                {gateAnswers[currentGateQ.id] !== undefined && currentGateQ.explanation && (
-                  <div className="p-3 rounded-xl bg-[#EEF1E6]/70 border border-[#C9D3B2] text-xs text-[#2C3618]">
-                    <strong>Concept:</strong> {currentGateQ.explanation}
+                {gateAnswers[currentGateQ.id] !== undefined && (
+                  <div className="p-3 rounded-xl bg-[#EEF1E6]/70 border border-[#C9D3B2] text-xs text-[#2C3618] space-y-1">
+                    {gateSolveTimes[currentGateQ.id] !== undefined && (
+                      <div className="font-bold text-[#4A5D23] tabular-nums">
+                        ⏱ Solved in {formatSolveTime(gateSolveTimes[currentGateQ.id])} ({getNeetPaceMeta(gateSolveTimes[currentGateQ.id]).label})
+                      </div>
+                    )}
+                    {currentGateQ.explanation && (
+                      <div>
+                        <strong>Concept:</strong> {currentGateQ.explanation}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
