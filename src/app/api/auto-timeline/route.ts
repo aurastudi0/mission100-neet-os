@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { callGeminiGenerateContent } from "@/lib/geminiClient";
 import {
   getExpectedCredentials,
   SESSION_COOKIE_NAME,
@@ -180,32 +181,23 @@ export async function POST(req: NextRequest) {
       `Return ONLY strict valid JSON with keys: {"detectedSubtopic": "<subtopic name or null>", "topicFinished": true|false, "confidence": 0.0-1.0, "summary": "<short 1-line summary>"}.`,
     ].join("\n");
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-      apiKey
-    )}`;
-
-    const geminiRes = await fetch(geminiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: promptText + "\nRead any heading written on the classroom board in the attached video frame AND listen to the audio clip to identify the exact NEET sub-topic." },
-              ...(audioBase64.length >= 400
-                ? [{ inline_data: { mime_type: mimeType, data: audioBase64 } }]
-                : []),
-              ...(frameBase64.length >= 400
-                ? [{ inline_data: { mime_type: "image/jpeg", data: frameBase64 } }]
-                : []),
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: "application/json",
+    const geminiRes = await callGeminiGenerateContent(apiKey, {
+      contents: [
+        {
+          parts: [
+            { text: promptText + "\nRead any heading written on the classroom board in the attached video frame AND listen to the audio clip to identify the exact NEET sub-topic." },
+            ...(audioBase64.length >= 400
+              ? [{ inline_data: { mime_type: mimeType, data: audioBase64 } }]
+              : []),
+            ...(frameBase64.length >= 400
+              ? [{ inline_data: { mime_type: "image/jpeg", data: frameBase64 } }]
+              : []),
+          ],
         },
-      }),
+      ],
+      generationConfig: {
+        responseMimeType: "application/json",
+      },
     });
 
     if (!geminiRes.ok) {
@@ -216,13 +208,13 @@ export async function POST(req: NextRequest) {
           detectedSubtopic: null,
           topicFinished: false,
           confidence: 0,
-          summary: `Gemini HTTP ${geminiRes.status}`,
+          summary: `Gemini HTTP ${geminiRes.status} (${geminiRes.model})`,
         },
         { headers: cors }
       );
     }
 
-    const geminiJson = (await geminiRes.json()) as {
+    const geminiJson = geminiRes.json as {
       candidates?: Array<{
         content?: { parts?: Array<{ text?: string }> };
       }>;

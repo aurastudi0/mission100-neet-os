@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { callGeminiGenerateContent } from "@/lib/geminiClient";
 import { createClient } from "@supabase/supabase-js";
 import {
   getExpectedCredentials,
@@ -154,22 +155,13 @@ export async function POST(req: NextRequest) {
         `Return ONLY a valid JSON array of exactly ${markers.length} strings (one renamed subtopic per timestamp, in the same order). No markdown, no explanation.`,
       ].join("\n");
 
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-          apiKey
-        )}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.25, maxOutputTokens: 1024 },
-          }),
-        }
-      );
+      const geminiRes = await callGeminiGenerateContent(apiKey, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { maxOutputTokens: 1024 },
+      });
 
       if (geminiRes.ok) {
-        const gJson = (await geminiRes.json()) as {
+        const gJson = geminiRes.json as {
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
         const rawText =
