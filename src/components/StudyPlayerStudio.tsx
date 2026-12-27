@@ -73,7 +73,7 @@ interface AutoTimelineApiResponse {
 
 const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2] as const;
-const AUDIO_CHUNK_MS = 4 * 60 * 1000; // 4 minutes silent background chunk
+const AUDIO_CHUNK_MS = 90 * 1000; // 90s silent background audio chunk for fast live detection
 
 export function StudyPlayerStudio({
   todayLectures,
@@ -100,9 +100,30 @@ export function StudyPlayerStudio({
     [allLectures, lectureList, selectedLectureId]
   );
 
-  const activeBankId = activeLecture
+  const populatedBanks = useMemo(
+    () =>
+      Object.values(banksById)
+        .filter((b) => b.questions.length > 0)
+        .sort((a, b) => b.questions.length - a.questions.length),
+    [banksById]
+  );
+
+  const lectureBankId = activeLecture
     ? makeChapterBankId(activeLecture.subject, activeLecture.chapter)
     : "";
+
+  const [manualBankId, setManualBankId] = useState<string>("");
+
+  const activeBankId = useMemo(() => {
+    if (manualBankId && banksById[manualBankId]?.questions.length) {
+      return manualBankId;
+    }
+    if (lectureBankId && banksById[lectureBankId]?.questions.length) {
+      return lectureBankId;
+    }
+    return populatedBanks[0]?.bankId || lectureBankId;
+  }, [manualBankId, lectureBankId, banksById, populatedBanks]);
+
   const activeBank = activeBankId ? banksById[activeBankId] ?? null : null;
 
   // Local Video File or Attached Video Link State (Zero Upload!)
@@ -460,8 +481,39 @@ export function StudyPlayerStudio({
     setAttachedFileSize(file.size);
     setAttachedVideoLink("");
     setTriggeredMarkerIds([]);
+    setAskedQuestionIds([]);
     setActiveGateSubtopic(null);
-    onNotify(`Loaded "${file.name}" — Press Play for Zero-Button Auto-Quiz ✓`);
+
+    // Auto-detect matching Chapter Question Bank from offline video filename!
+    const cleanFile = file.name.toLowerCase().replace(/[^a-z0-9]+/g, " ");
+    let bestBank: ChapterQuestionBankPayload | null = null;
+    let bestScore = 0;
+    for (const b of populatedBanks) {
+      const words = `${b.subject} ${b.chapter}`
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 4);
+      let sc = 0;
+      for (const w of words) {
+        if (cleanFile.includes(w)) sc += 3;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestBank = b;
+      }
+    }
+    if (bestBank && bestScore >= 3) {
+      setManualBankId(bestBank.bankId);
+      onNotify(
+        `অটো-লিংক হয়েছে: "${bestBank.subject} · ${bestBank.chapter}" (${bestBank.questions.length} Qs) — Play করলেই অটো-টাইমলাইন ও কুইজ চলবে ✓`
+      );
+    } else if (activeBank && activeBank.questions.length > 0) {
+      onNotify(
+        `Loaded "${file.name}" · Linked to "${activeBank.chapter}" (${activeBank.questions.length} Qs) ✓`
+      );
+    } else {
+      onNotify(`Loaded "${file.name}" — উপরের Question Bank ড্রপডাউন থেকে চ্যাপ্টার সিলেক্ট করো`);
+    }
   }
 
   async function handleGateAnswer(q: BankQuestion, chosenIdx: number) {
@@ -552,26 +604,43 @@ export function StudyPlayerStudio({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 p-4 rounded-2xl bg-[#FAF9F6] border border-[#E6E4DC]">
         <div className="lg:col-span-5">
           <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5A5D54] mb-1">
-            Linked Lecture &amp; Chapter Question Bank
+            Linked Chapter Question Bank (Auto-Detected from Video)
           </label>
           <select
-            value={activeLecture?.id || ""}
+            value={activeBankId}
             onChange={(e) => {
-              setSelectedLectureId(e.target.value);
+              const nextBid = e.target.value;
+              setManualBankId(nextBid);
+              const matchedLec = allLectures.find(
+                (l) => makeChapterBankId(l.subject, l.chapter) === nextBid
+              );
+              if (matchedLec) setSelectedLectureId(matchedLec.id);
               setTriggeredMarkerIds([]);
+              setAskedQuestionIds([]);
               setActiveGateSubtopic(null);
             }}
             className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFDDD4] text-xs font-semibold text-[#18181B]"
           >
-            {lectureList.map((lec) => {
-              const bid = makeChapterBankId(lec.subject, lec.chapter);
-              const qCount = banksById[bid]?.questions.length ?? 0;
-              return (
-                <option key={lec.id} value={lec.id}>
-                  {lec.subject} · {lec.chapter} (L{lec.lectureNo}) {qCount > 0 ? `· ${qCount} Qs` : ""}
-                </option>
-              );
-            })}
+            {populatedBanks.length > 0 && (
+              <optgroup label="Ready Question Banks (With Questions)">
+                {populatedBanks.map((b) => (
+                  <option key={b.bankId} value={b.bankId}>
+                    ★ {b.subject} · {b.chapter} ({b.questions.length} Qs)
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="Today's Scheduled Lectures">
+              {lectureList.map((lec) => {
+                const bid = makeChapterBankId(lec.subject, lec.chapter);
+                const qCount = banksById[bid]?.questions.length ?? 0;
+                return (
+                  <option key={lec.id} value={bid}>
+                    {lec.subject} · {lec.chapter} (L{lec.lectureNo}){qCount > 0 ? ` · ${qCount} Qs` : " · 0 Qs"}
+                  </option>
+                );
+              })}
+            </optgroup>
           </select>
         </div>
 
