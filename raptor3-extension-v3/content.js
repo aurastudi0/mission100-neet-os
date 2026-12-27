@@ -10,6 +10,57 @@
   let currentTimelineId = "";
   let activeMarkers = [];
   let activeBank = null;
+  let availableBanks = [];
+  let aiRenaming = false;
+  const autoRenamedTimelines = new Set();
+
+  function markersNeedAiRename(markers) {
+    if (!Array.isArray(markers) || markers.length === 0) return false;
+    let genericCount = 0;
+    for (const m of markers) {
+      const sub = String(m.subtopic || "").trim();
+      if (/^(Slide\s*No\.?\s*\d+|Checkpoint\s*\d+)/i.test(sub)) {
+        genericCount += 1;
+      }
+    }
+    return genericCount >= Math.ceil(markers.length * 0.6);
+  }
+
+  async function runAiRenameOnce(force = false) {
+    if (aiRenaming || !currentVideoMeta || activeMarkers.length === 0) return;
+    if (!force && autoRenamedTimelines.has(currentVideoMeta.timelineId)) return;
+    if (!force && !markersNeedAiRename(activeMarkers)) return;
+    autoRenamedTimelines.add(currentVideoMeta.timelineId);
+    aiRenaming = true;
+    renderSlidingPanelContent();
+    try {
+      const vidEl = document.querySelector("video");
+      const durSec = vidEl && Number.isFinite(vidEl.duration) ? Math.round(vidEl.duration) : 0;
+      const bankSubs =
+        activeBank && Array.isArray(activeBank.questions)
+          ? Array.from(new Set(activeBank.questions.map((q) => q.subtopic).filter(Boolean)))
+          : [];
+      const resp = await chrome.runtime.sendMessage({
+        type: "AI_RENAME_TIMELINE",
+        payload: {
+          ...currentVideoMeta,
+          subject: activeBank ? activeBank.subject : "Physics",
+          chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+          durationSec: durSec,
+          markers: activeMarkers,
+          subtopics: bankSubs,
+        },
+      });
+      if (resp && resp.ok && Array.isArray(resp.markers) && resp.markers.length > 0) {
+        activeMarkers = resp.markers;
+      }
+    } catch {
+      // ignore network error
+    } finally {
+      aiRenaming = false;
+      renderSlidingPanelContent();
+    }
+  }
   let syncErrorMsg = "";
   let triggeredKeys = new Set();
   let askedQuestionIds = new Set();
@@ -362,6 +413,19 @@
       ? `${activeBank.subject} · ${activeBank.chapter}`
       : "No Matching Chapter Bank Yet";
 
+    const bankOptionsHtml =
+      availableBanks.length > 0
+        ? [
+            `<option value="">Auto-Match Chapter Bank</option>`,
+            ...availableBanks.map(
+              (b) =>
+                `<option value="${escapeHtml(b.bankId)}" ${
+                  activeBank && activeBank.bankId === b.bankId ? "selected" : ""
+                }>${escapeHtml(b.subject)} · ${escapeHtml(b.chapter)} (${b.questionCount} Qs)</option>`
+            ),
+          ].join("")
+        : `<option value="">Upload a Q-Bank in hi.helloaura.in first</option>`;
+
     const filteredMarkers = activeMarkers
       .slice()
       .sort((a, b) => a.timeSec - b.timeSec)
@@ -523,6 +587,21 @@
         </div>
       </div>
 
+      <div style="padding:7px 14px;background:#F4F3EE;border-bottom:1px solid #E6E4DC;display:flex;align-items:center;gap:6px;">
+        <span style="font-size:10px;font-weight:800;color:#4A5D23;white-space:nowrap;">Q-Bank:</span>
+        <select id="m100-bank-select" style="flex:1;min-width:0;font-size:11px;font-weight:600;padding:4px 7px;border-radius:8px;border:1px solid #D5D3C9;background:#FFFFFF;color:#18181B;cursor:pointer;">
+          ${bankOptionsHtml}
+        </select>
+        ${
+          activeMarkers.length > 0
+            ? `<button id="m100-ai-rename" ${
+                aiRenaming ? "disabled" : ""
+              } title="Rename timestamps into real NEET subtopics using AI" style="background:#2C3618;color:#FFFFFF;border:none;border-radius:8px;padding:4px 8px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;opacity:${
+                aiRenaming ? "0.6" : "1"
+              };">${aiRenaming ? "AI..." : "✨ AI Rename"}</button>`
+            : ""
+        }
+      </div>
       ${bodyHtml}
     `;
 
@@ -532,6 +611,55 @@
       closeBtn.addEventListener("click", () => {
         panelOpen = false;
         renderSlidingPanelContent();
+      });
+    }
+
+    const bankSel = panel.querySelector("#m100-bank-select");
+    if (bankSel) {
+      bankSel.addEventListener("change", async (e) => {
+        const chosenId = e.target.value || "";
+        if (!currentVideoMeta) return;
+        const resp = await chrome.runtime.sendMessage({
+          type: "GET_TIMELINE_AND_BANK",
+          timelineId: currentVideoMeta.timelineId,
+          videoTitle: currentVideoMeta.videoTitle,
+          bankId: chosenId,
+        });
+        if (resp && resp.ok) {
+          activeBank = resp.matchingBank || null;
+          if (Array.isArray(resp.availableBanks)) availableBanks = resp.availableBanks;
+          const vidEl = document.querySelector("video");
+          const durSec = vidEl && Number.isFinite(vidEl.duration) ? Math.round(vidEl.duration) : 0;
+          const allGeneric =
+            activeMarkers.length === 0 ||
+            activeMarkers.every((m) => m.source === "auto_interval" || /^Checkpoint \d+/i.test(m.subtopic || ""));
+          if (activeBank && allGeneric && durSec > 120) {
+            const upgraded = buildDurationFallbackMarkers(durSec, activeBank);
+            if (upgraded.length > 0) {
+              activeMarkers = upgraded;
+            }
+          }
+          if (activeBank && activeMarkers.length > 0) {
+            void chrome.runtime.sendMessage({
+              type: "SAVE_PERMANENT_TIMELINE",
+              payload: {
+                ...currentVideoMeta,
+                subject: activeBank.subject,
+                chapter: activeBank.chapter,
+                durationSec: durSec,
+                markers: activeMarkers,
+              },
+            });
+          }
+          renderSlidingPanelContent();
+        }
+      });
+    }
+
+    const aiRenameBtn = panel.querySelector("#m100-ai-rename");
+    if (aiRenameBtn) {
+      aiRenameBtn.addEventListener("click", () => {
+        void runAiRenameOnce(true);
       });
     }
 
@@ -1088,6 +1216,7 @@
     }
 
     activeBank = existing && existing.matchingBank ? existing.matchingBank : null;
+    availableBanks = existing && Array.isArray(existing.availableBanks) ? existing.availableBanks : [];
     if (
       existing &&
       existing.timeline &&
@@ -1126,6 +1255,9 @@
     }
 
     ensureSlidingPanelMounted();
+    if (markersNeedAiRename(activeMarkers)) {
+      void runAiRenameOnce(false);
+    }
   }
 
   chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -1210,13 +1342,15 @@
           });
           ensureSlidingPanelMounted();
           renderSlidingPanelContent();
+          void runAiRenameOnce(false);
         } else if (activeMarkers.length === 0 && Number.isFinite(vid.duration) && vid.duration > 120) {
-          // Late-loaded video duration -> populate fallback checkpoints immediately so panel is never 0
+          // Late-loaded video duration -> populate fallback checkpoints immediately & auto-rename via AI!
           const fallback = buildDurationFallbackMarkers(Math.round(vid.duration), activeBank);
           if (fallback.length > 0) {
             activeMarkers = fallback;
             ensureSlidingPanelMounted();
             renderSlidingPanelContent();
+            void runAiRenameOnce(false);
           }
         }
       }
@@ -1225,7 +1359,7 @@
     if (panelOpen && panelTab === "timeline") {
       // Refresh countdown softly without losing search focus
       const searchEl = document.getElementById("m100-panel-search");
-      if (!searchEl || document.activeElement !== searchEl) {
+      const bankEl = document.getElementById("m100-bank-select"); if ((!searchEl || document.activeElement !== searchEl) && (!bankEl || document.activeElement !== bankEl)) {
         renderSlidingPanelContent();
       }
     }

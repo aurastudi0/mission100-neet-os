@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Mission 100 · YouTube Focus Blocker & Sliding Quiz OS v3.6",
-  "version": "3.7.0",
+  "version": "3.9.0",
   "description": "YouTube Search-Only Distraction Blocker + Sliding Timeline & Quick Quiz Panel + Auto-Pause In-Class Quiz Gate with Per-Question Timer.",
   "icons": {
     "16": "icons/icon-16.png",

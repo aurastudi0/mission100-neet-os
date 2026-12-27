@@ -74,6 +74,42 @@ export async function OPTIONS(req: NextRequest) {
   });
 }
 
+const BANK_ABBREVS: Array<[RegExp, string]> = [
+  [/\bnlm\b/gi, "laws of motion newton"],
+  [/\bwpe\b/gi, "work energy power"],
+  [/\bgoc\b/gi, "general organic chemistry"],
+  [/\bshm\b/gi, "oscillations simple harmonic"],
+  [/\bktg\b/gi, "kinetic theory gases"],
+  [/\bemi\b/gi, "electromagnetic induction"],
+  [/\bemw\b/gi, "electromagnetic waves"],
+  [/\bbf\b/gi, "body fluids circulation"],
+  [/\biupac\b/gi, "iupac nomenclature organic"],
+  [/\bthermo\b/gi, "thermodynamics thermal"],
+];
+
+const BANK_STOPWORDS = new Set([
+  "and", "the", "for", "with", "from", "into", "class", "neet", "yakeen",
+  "oneshot", "shot", "lecture", "chapter", "part", "basic", "concept",
+  "concepts", "advance", "pyq", "pyqs", "dpp", "live", "free", "physics",
+  "chemistry", "biology", "botany", "zoology", "organic", "inorganic", "physical",
+]);
+
+function normalizeBankText(raw: string): string {
+  let s = raw.toLowerCase();
+  for (const [rx, rep] of BANK_ABBREVS) s = s.replace(rx, ` ${rep} `);
+  return s.replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function tokenizeBankText(raw: string): string[] {
+  return Array.from(
+    new Set(
+      normalizeBankText(raw)
+        .split(" ")
+        .filter((w) => w.length >= 3 && !BANK_STOPWORDS.has(w) && !/^\d+$/.test(w))
+    )
+  );
+}
+
 function findMatchingBank(
   banks: ChapterQuestionBankPayload[],
   subject?: string,
@@ -82,34 +118,49 @@ function findMatchingBank(
 ): ChapterQuestionBankPayload | null {
   if (subject && chapter) {
     const exactId = makeChapterBankId(subject, chapter);
-    const exact = banks.find((b) => b.bankId === exactId);
+    const exact = banks.find((b) => b.bankId === exactId && b.questions.length > 0);
     if (exact) return exact;
   }
-  const haystack = `${subject || ""} ${chapter || ""} ${videoTitle || ""}`.toLowerCase();
-  if (!haystack.trim()) return null;
+  const rawHaystack = `${subject || ""} ${chapter || ""} ${videoTitle || ""}`;
+  const hayTokens = tokenizeBankText(rawHaystack);
+  const hayLow = normalizeBankText(rawHaystack);
+  if (hayTokens.length === 0) return null;
 
   let best: ChapterQuestionBankPayload | null = null;
   let bestScore = 0;
 
   for (const bank of banks) {
-    const words = bank.chapter
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((w) => w.length >= 4);
+    if (!bank.questions || bank.questions.length === 0) continue;
+    const bankTokens = tokenizeBankText(bank.chapter);
+    if (bankTokens.length === 0) continue;
+
+    let matched = 0;
     let score = 0;
-    for (const w of words) {
-      if (haystack.includes(w)) score += 2;
+    for (const bt of bankTokens) {
+      if (hayTokens.includes(bt)) {
+        matched += 1;
+        score += 3;
+      } else if (bt.length >= 5 && hayTokens.some((ht) => ht.length >= 5 && (ht.startsWith(bt) || bt.startsWith(ht)))) {
+        matched += 1;
+        score += 2.2;
+      }
     }
-    if (bank.subject && haystack.includes(bank.subject.toLowerCase())) {
-      score += 1;
+
+    if (matched === 0) continue;
+    // Prevent single-word false overlap on 3+ word chapter names (e.g., "energy" matching "work energy power")
+    if (bankTokens.length >= 3 && matched < 2) continue;
+
+    if (bank.subject && hayLow.includes(bank.subject.split(" ")[0].toLowerCase())) {
+      score += 1.5;
     }
-    if (score > bestScore && bank.questions.length > 0) {
+
+    if (score > bestScore) {
       bestScore = score;
       best = bank;
     }
   }
 
-  return bestScore >= 2 ? best : null;
+  return bestScore >= 2.2 ? best : null;
 }
 
 export async function GET(req: NextRequest) {
@@ -123,6 +174,7 @@ export async function GET(req: NextRequest) {
     const subject = req.nextUrl.searchParams.get("subject")?.trim() || "";
     const chapter = req.nextUrl.searchParams.get("chapter")?.trim() || "";
     const videoTitle = req.nextUrl.searchParams.get("title")?.trim() || "";
+    const requestedBankId = req.nextUrl.searchParams.get("bankId")?.trim() || "";
 
     const supabase = getAdminSupabase();
     const { data: rows, error } = await supabase
@@ -150,18 +202,34 @@ export async function GET(req: NextRequest) {
 
     if (timelineId) {
       const timeline = timelines.find((t) => t.timelineId === timelineId) ?? null;
-      const matchingBank = findMatchingBank(
-        banks,
-        timeline?.subject || subject,
-        timeline?.chapter || chapter,
-        timeline?.videoTitle || videoTitle
-      );
+      const forcedBank = requestedBankId
+        ? banks.find((b) => b.bankId === requestedBankId) ?? null
+        : null;
+      const matchingBank =
+        forcedBank ??
+        findMatchingBank(
+          banks,
+          timeline?.subject || subject,
+          timeline?.chapter || chapter,
+          timeline?.videoTitle || videoTitle
+        );
+
+      const availableBanks = banks
+        .filter((b) => b.questions.length > 0)
+        .map((b) => ({
+          bankId: b.bankId,
+          subject: b.subject,
+          chapter: b.chapter,
+          questionCount: b.questions.length,
+        }))
+        .sort((a, b) => a.chapter.localeCompare(b.chapter));
 
       return NextResponse.json(
         {
           ok: true,
           timeline,
           matchingBank,
+          availableBanks,
         },
         { headers: cors }
       );

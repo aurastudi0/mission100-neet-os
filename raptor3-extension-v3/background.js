@@ -150,10 +150,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ ok: false, error: "Set Sync Key in popup first" });
           return;
         }
+        const storedLinks = await chrome.storage.local.get(["linkedBanksByTimeline"]);
+        const linkMap = storedLinks.linkedBanksByTimeline || {};
+        const chosenBankId =
+          typeof msg.bankId === "string"
+            ? msg.bankId
+            : (msg.timelineId && linkMap[msg.timelineId]) || "";
+        if (typeof msg.bankId === "string" && msg.timelineId) {
+          if (msg.bankId) linkMap[msg.timelineId] = msg.bankId;
+          else delete linkMap[msg.timelineId];
+          await chrome.storage.local.set({ linkedBanksByTimeline: linkMap });
+        }
         const qs = new URLSearchParams({
           id: msg.timelineId || "",
           title: msg.videoTitle || "",
         });
+        if (chosenBankId) qs.set("bankId", chosenBankId);
         const res = await fetch(`${API_BASE}/api/lecture-timeline?${qs.toString()}`, {
           headers: { "X-Raptor-Key": key },
         });
@@ -167,6 +179,25 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             updatedAt: Date.now(),
           },
         });
+        sendResponse(data);
+        return;
+      }
+
+      if (msg.type === "AI_RENAME_TIMELINE") {
+        const key = await getSyncKey();
+        if (!key) {
+          sendResponse({ ok: false, error: "Set Sync Key in popup first" });
+          return;
+        }
+        const res = await fetch(`${API_BASE}/api/lecture-timeline/rename-ai`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Raptor-Key": key,
+          },
+          body: JSON.stringify(msg.payload || {}),
+        });
+        const data = await res.json();
         sendResponse(data);
         return;
       }
