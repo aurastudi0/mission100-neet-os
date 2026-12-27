@@ -2,9 +2,13 @@
 
 import React, { useEffect } from "react";
 import {
+  BookMarked,
+  BookOpenCheck,
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Feather,
+  Film,
   Flame,
   Images,
   LogOut,
@@ -15,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { InstallAppButton } from "@/components/InstallAppButton";
+import { TrishulBrandLogo } from "@/components/MaaDurgaWatermark";
 import type { ThermalTheme } from "@/lib/thermalHeat";
 
 interface PhoneDrawerMenuProps {
@@ -29,8 +34,13 @@ interface PhoneDrawerMenuProps {
   syncStatus: "synced" | "saving" | "syncing" | "offline" | "error";
   isStandaloneApp: boolean;
   loggingOut: boolean;
+  questionBankCount?: number;
   onShiftDate: (deltaDays: number) => void;
   onGoToday: () => void;
+  onOpenQuestionBank?: () => void;
+  onOpenStudyPlayer?: () => void;
+  onOpenRevision?: () => void;
+  onOpenDiary?: () => void;
   onOpenCalendar: () => void;
   onOpenGallery: () => void;
   onOpenConfession: () => void;
@@ -51,8 +61,13 @@ export function PhoneDrawerMenu({
   syncStatus,
   isStandaloneApp,
   loggingOut,
+  questionBankCount = 0,
   onShiftDate,
   onGoToday,
+  onOpenQuestionBank,
+  onOpenStudyPlayer,
+  onOpenRevision,
+  onOpenDiary,
   onOpenCalendar,
   onOpenGallery,
   onOpenConfession,
@@ -91,14 +106,14 @@ export function PhoneDrawerMenu({
 
   const syncDotCls =
     syncStatus === "synced"
-      ? "bg-[#30D158]"
+      ? "bg-[#4A5D23]"
       : syncStatus === "saving" || syncStatus === "syncing"
-      ? "bg-sky-400 animate-pulse"
-      : "bg-[#FF453A]";
+      ? "bg-amber-500 animate-pulse"
+      : "bg-[#CC1D24]";
 
   return (
     <div
-      className="ios-fade-in fixed inset-0 z-50 flex bg-black/50 backdrop-blur-md"
+      className="ios-fade-in fixed inset-0 z-50 flex bg-black/45 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Mission 100 Navigation Menu"
@@ -106,34 +121,24 @@ export function PhoneDrawerMenu({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="ios-drawer-left aurora-phone-glass relative w-[82vw] max-w-[310px] h-full border-r border-white/[0.14] flex flex-col justify-between overflow-y-auto no-scrollbar">
-        {/* Top Section: Brand + Quick Date Switcher + Utilities (Zero Bottom-Dock Duplication) */}
-        <div className="p-5 space-y-6">
+      <aside className="ios-drawer-left relative w-[84vw] max-w-[316px] h-full bg-[#FAF9F6] border-r border-[#E6E4DC] shadow-2xl flex flex-col justify-between overflow-y-auto no-scrollbar text-[#18181B]">
+        {/* Top Section: Brand + Quick Date Switcher + Modules & Tools */}
+        <div className="p-5 space-y-5">
           {/* Drawer Header */}
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-[14px] bg-white/[0.09] border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] flex items-center justify-center font-semibold text-sm text-white">
-                M1
-              </div>
+              <TrishulBrandLogo size="sm" />
               <div>
-                <h2 className="text-sm font-semibold tracking-[-0.02em] text-white">
-                  Yakeen 3.0
+                <h2 className="text-sm font-bold tracking-tight text-[#18181B]">
+                  Mission 100 · v18
                 </h2>
                 <div className="flex items-center gap-1.5 mt-0.5 text-[11px]">
-                  <span
-                    className={`inline-flex items-center gap-1 font-medium tabular-nums transition-colors duration-300 ${
-                      thermal ? thermal.textClass : "text-[#FF9F0A]"
-                    }`}
-                  >
-                    <Flame
-                      className={`w-3 h-3 ${
-                        thermal ? thermal.iconClass : "fill-[#FF9F0A] text-[#FF9F0A]"
-                      }`}
-                    />
+                  <span className="inline-flex items-center gap-1 font-semibold tabular-nums text-[#CC1D24]">
+                    <Flame className="w-3 h-3 fill-[#CC1D24] text-[#CC1D24]" />
                     {streakCount}d{thermal ? ` · ${thermal.shortLabel}` : " streak"}
                   </span>
-                  <span className="text-white/25">·</span>
-                  <span className="text-white/45">IST Lock</span>
+                  <span className="text-[#A0A39A]">·</span>
+                  <span className="text-[#5A5D54] font-medium">IST Lock</span>
                 </div>
               </div>
             </div>
@@ -142,19 +147,19 @@ export function PhoneDrawerMenu({
               type="button"
               onClick={onClose}
               aria-label="Close menu"
-              className="w-8 h-8 rounded-full bg-white/[0.07] hover:bg-white/[0.14] border border-white/[0.1] text-white/75 flex items-center justify-center active:scale-90 transition"
+              className="w-8 h-8 rounded-full bg-white hover:bg-[#F2F1EC] border border-[#E6E4DC] text-[#18181B] flex items-center justify-center active:scale-90 transition"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Apple Segmented Quick Date Navigator */}
-          <div className="p-1 rounded-2xl bg-white/[0.05] border border-white/[0.09] flex items-center justify-between gap-1">
+          {/* Segmented Quick Date Navigator */}
+          <div className="p-1 rounded-2xl bg-[#F2F1EC] border border-[#E6E4DC] flex items-center justify-between gap-1">
             <button
               type="button"
               onClick={() => onShiftDate(-1)}
               aria-label="Previous day"
-              className="w-9 h-9 rounded-xl hover:bg-white/[0.08] text-white/75 flex items-center justify-center active:scale-90 transition"
+              className="w-9 h-9 rounded-xl hover:bg-white text-[#3F4238] flex items-center justify-center active:scale-90 transition"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -166,8 +171,8 @@ export function PhoneDrawerMenu({
               }}
               className={`flex-1 py-2 rounded-xl text-xs font-semibold tabular-nums transition ${
                 dateStatus === "today"
-                  ? "bg-white/[0.12] text-white border border-white/[0.14]"
-                  : "text-white/75 hover:bg-white/[0.08] hover:text-white"
+                  ? "bg-white text-[#2C3618] border border-[#E6E4DC] shadow-sm"
+                  : "text-[#3F4238] hover:bg-white"
               }`}
             >
               {dateStatus === "today" ? "Today" : `Jump Today (${selectedDate.slice(5)})`}
@@ -176,33 +181,124 @@ export function PhoneDrawerMenu({
               type="button"
               onClick={() => onShiftDate(1)}
               aria-label="Next day"
-              className="w-9 h-9 rounded-xl hover:bg-white/[0.08] text-white/75 flex items-center justify-center active:scale-90 transition"
+              className="w-9 h-9 rounded-xl hover:bg-white text-[#3F4238] flex items-center justify-center active:scale-90 transition"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          {/* Clean Apple Grouped Utility List */}
-          <div className="space-y-2">
-            <p className="px-2 text-[11px] font-medium text-white/40">
+          {/* Study Modules */}
+          <div className="space-y-1.5">
+            <p className="px-2 text-[10px] font-bold uppercase tracking-widest text-[#5A5D54]">
+              Study Modules
+            </p>
+            <div className="rounded-2xl bg-white border border-[#E6E4DC] divide-y divide-[#F0EFEA] overflow-hidden shadow-sm">
+              {onOpenQuestionBank && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenQuestionBank();
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-lg bg-[#EEF1E6] flex items-center justify-center text-[#4A5D23]">
+                      <BookMarked className="w-4 h-4" />
+                    </span>
+                    <span className="text-sm font-semibold text-[#18181B]">Question Bank</span>
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    {questionBankCount > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-[#EEF1E6] text-[#2C3618] text-[10px] font-bold">
+                        {questionBankCount}
+                      </span>
+                    )}
+                    <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
+                  </span>
+                </button>
+              )}
+
+              {onOpenStudyPlayer && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenStudyPlayer();
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-lg bg-[#FDF2F2] flex items-center justify-center text-[#CC1D24]">
+                      <Film className="w-4 h-4" />
+                    </span>
+                    <span className="text-sm font-semibold text-[#18181B]">Study Player</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
+                </button>
+              )}
+
+              {onOpenRevision && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenRevision();
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-lg bg-[#F2F1EC] flex items-center justify-center text-[#2C3618]">
+                      <BookOpenCheck className="w-4 h-4" />
+                    </span>
+                    <span className="text-sm font-semibold text-[#18181B]">Reverse Revision</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
+                </button>
+              )}
+
+              {onOpenDiary && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenDiary();
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-lg bg-[#F2F1EC] flex items-center justify-center text-[#2C3618]">
+                      <Feather className="w-4 h-4" />
+                    </span>
+                    <span className="text-sm font-semibold text-[#18181B]">Clarity Diary</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Tools & Archive */}
+          <div className="space-y-1.5">
+            <p className="px-2 text-[10px] font-bold uppercase tracking-widest text-[#5A5D54]">
               Tools &amp; Archive
             </p>
-            <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] divide-y divide-white/[0.07] overflow-hidden">
+            <div className="rounded-2xl bg-white border border-[#E6E4DC] divide-y divide-[#F0EFEA] overflow-hidden shadow-sm">
               <button
                 type="button"
                 onClick={() => {
                   onClose();
                   onOpenCalendar();
                 }}
-                className="w-full flex items-center justify-between px-3.5 py-3.5 text-[#F5F5F7] hover:bg-white/[0.06] transition active:bg-white/[0.08]"
+                className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
               >
                 <span className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-white/[0.08] flex items-center justify-center text-white/85">
+                  <span className="w-7 h-7 rounded-lg bg-[#F2F1EC] flex items-center justify-center text-[#18181B]">
                     <Calendar className="w-4 h-4" />
                   </span>
-                  <span className="text-sm font-medium">112-Day Calendar</span>
+                  <span className="text-sm font-semibold text-[#18181B]">112-Day Calendar</span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-white/30" />
+                <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
               </button>
 
               <button
@@ -211,15 +307,15 @@ export function PhoneDrawerMenu({
                   onClose();
                   onOpenGallery();
                 }}
-                className="w-full flex items-center justify-between px-3.5 py-3.5 text-[#F5F5F7] hover:bg-white/[0.06] transition active:bg-white/[0.08]"
+                className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
               >
                 <span className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-[#30D158]/15 flex items-center justify-center text-[#30D158]">
+                  <span className="w-7 h-7 rounded-lg bg-[#EEF1E6] flex items-center justify-center text-[#4A5D23]">
                     <Images className="w-4 h-4" />
                   </span>
-                  <span className="text-sm font-medium">Proof Photo Gallery</span>
+                  <span className="text-sm font-semibold text-[#18181B]">Proof Photo Gallery</span>
                 </span>
-                <ChevronRight className="w-4 h-4 text-white/30" />
+                <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
               </button>
 
               <button
@@ -228,17 +324,17 @@ export function PhoneDrawerMenu({
                   onClose();
                   onOpenConfession();
                 }}
-                className="w-full flex items-center justify-between px-3.5 py-3.5 text-[#F5F5F7] hover:bg-white/[0.06] transition active:bg-white/[0.08]"
+                className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
               >
                 <span className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-[#FF453A]/15 flex items-center justify-center text-[#FF6961]">
+                  <span className="w-7 h-7 rounded-lg bg-[#FDF2F2] flex items-center justify-center text-[#CC1D24]">
                     <Mic className="w-4 h-4" />
                   </span>
-                  <span className="text-sm font-medium">Voice Confession</span>
+                  <span className="text-sm font-semibold text-[#18181B]">Voice Confession</span>
                 </span>
                 <span className="flex items-center gap-2">
-                  {hasConfession && <span className="w-2 h-2 rounded-full bg-[#FF453A]" />}
-                  <ChevronRight className="w-4 h-4 text-white/30" />
+                  {hasConfession && <span className="w-2 h-2 rounded-full bg-[#CC1D24]" />}
+                  <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
                 </span>
               </button>
 
@@ -249,15 +345,15 @@ export function PhoneDrawerMenu({
                     onClose();
                     onAddStudyBlock();
                   }}
-                  className="w-full flex items-center justify-between px-3.5 py-3.5 text-[#F5F5F7] hover:bg-white/[0.06] transition active:bg-white/[0.08]"
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-[#18181B] hover:bg-[#FAF9F6] transition"
                 >
                   <span className="flex items-center gap-3">
-                    <span className="w-7 h-7 rounded-lg bg-[#FF9F0A]/15 flex items-center justify-center text-[#FF9F0A]">
+                    <span className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center text-amber-700">
                       <Plus className="w-4 h-4" />
                     </span>
-                    <span className="text-sm font-medium">Add Study Block</span>
+                    <span className="text-sm font-semibold text-[#18181B]">Add Study Block</span>
                   </span>
-                  <ChevronRight className="w-4 h-4 text-white/30" />
+                  <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
                 </button>
               )}
             </div>
@@ -265,15 +361,15 @@ export function PhoneDrawerMenu({
         </div>
 
         {/* Bottom Section: Cloud Sync + Install + Owner Lock */}
-        <div className="p-5 pt-3.5 border-t border-white/[0.08] space-y-2.5 bg-white/[0.015]">
+        <div className="p-5 pt-3.5 border-t border-[#E6E4DC] space-y-2.5 bg-white">
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={onSyncNow}
-              className="flex-1 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.09] text-xs font-medium text-white/80 transition active:scale-[0.98]"
+              className="flex-1 flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#FAF9F6] hover:bg-[#F2F1EC] border border-[#E6E4DC] text-xs font-semibold text-[#18181B] transition active:scale-[0.98]"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 text-white/70 ${
+                className={`w-3.5 h-3.5 text-[#4A5D23] ${
                   syncStatus === "syncing" || syncStatus === "saving" ? "animate-spin" : ""
                 }`}
               />
@@ -287,14 +383,14 @@ export function PhoneDrawerMenu({
             type="button"
             disabled={loggingOut}
             onClick={onLogout}
-            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#FF453A]/12 hover:bg-[#FF453A]/20 border border-[#FF453A]/25 text-[#FF8A80] text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#FDF2F2] hover:bg-[#FCE4E4] border border-[#F5C6C8] text-[#CC1D24] text-xs font-semibold transition active:scale-[0.98] disabled:opacity-50"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>{loggingOut ? "Locking Vault..." : "Lock & Sign Out"}</span>
           </button>
 
-          <p className="flex items-center justify-center gap-1.5 text-[10px] text-white/35 pt-0.5">
-            <ShieldCheck className="w-3 h-3 text-[#30D158]/70" />
+          <p className="flex items-center justify-center gap-1.5 text-[10px] font-medium text-[#5A5D54] pt-0.5">
+            <ShieldCheck className="w-3 h-3 text-[#4A5D23]" />
             <span>Owner Protected · Private Session</span>
           </p>
         </div>

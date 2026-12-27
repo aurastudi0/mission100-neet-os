@@ -1,0 +1,533 @@
+export type QuestionTag = "curiosity" | "nta_mcq" | "dpp" | "pyq" | "ncert_trap";
+
+export type QuestionDifficulty = "Easy" | "Medium" | "Hard";
+
+export type QuestionSource = "dpp_pdf" | "ai_nta" | "manual";
+
+export interface BankQuestion {
+  id: string;
+  subject: string;
+  chapter: string;
+  subtopic: string;
+  difficulty: QuestionDifficulty;
+  prompt: string;
+  imageKey?: string;
+  options: [string, string, string, string];
+  optionImageKeys?: [string | null, string | null, string | null, string | null];
+  correctIndex: 0 | 1 | 2 | 3;
+  explanation: string;
+  tag: QuestionTag;
+  source: QuestionSource;
+  isImportant: boolean;
+  wrongCount: number;
+  solvedCount: number;
+  lastAttemptedDate?: string;
+  createdAt: string;
+}
+
+export interface ChapterQuestionBankPayload {
+  version: 1;
+  bankId: string;
+  subject: string;
+  chapter: string;
+  questions: BankQuestion[];
+  updatedAt: string;
+}
+
+export interface ChapterOption {
+  subject: string;
+  chapter: string;
+  bankId: string;
+  lectureCount: number;
+}
+
+export interface TimelineMarker {
+  id: string;
+  timeSec: number;
+  subtopic: string;
+  source: "ai_audio" | "auto_split" | "manual";
+  summary?: string;
+  createdAt: string;
+}
+
+export interface LectureTimelinePayload {
+  version: 1;
+  timelineId: string;
+  lectureId: string;
+  subject: string;
+  chapter: string;
+  durationSec: number;
+  markers: TimelineMarker[];
+  updatedAt: string;
+}
+
+export const QUESTION_TAG_META: Record<
+  QuestionTag,
+  { label: string; short: string; pillClass: string }
+> = {
+  curiosity: {
+    label: "Curiosity Hook",
+    short: "CURIOSITY",
+    pillClass: "bg-[#EEF1E6] text-[#2C3618] border-[#C9D3B2]",
+  },
+  nta_mcq: {
+    label: "NTA Pattern MCQ",
+    short: "NTA MCQ",
+    pillClass: "bg-[#FAF9F6] text-[#18181B] border-[#DFDDD4]",
+  },
+  dpp: {
+    label: "DPP Question",
+    short: "DPP",
+    pillClass: "bg-amber-50 text-amber-900 border-amber-300",
+  },
+  pyq: {
+    label: "NEET PYQ",
+    short: "PYQ",
+    pillClass: "bg-[#FDF2F2] text-[#CC1D24] border-[#F5C6C8]",
+  },
+  ncert_trap: {
+    label: "NCERT Trap",
+    short: "NCERT TRAP",
+    pillClass: "bg-rose-50 text-rose-800 border-rose-300",
+  },
+};
+
+export const DIFFICULTY_META: Record<
+  QuestionDifficulty,
+  { label: string; pillClass: string }
+> = {
+  Easy: { label: "Easy", pillClass: "bg-[#EEF1E6] text-[#2C3618] border-[#C9D3B2]" },
+  Medium: { label: "Medium", pillClass: "bg-amber-50 text-amber-900 border-amber-300" },
+  Hard: { label: "Hard", pillClass: "bg-[#FDF2F2] text-[#CC1D24] border-[#F5C6C8]" },
+};
+
+export function makeChapterBankId(subject: string, chapter: string): string {
+  const raw = `${subject}-${chapter}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 72);
+  return `QBANK-${raw || "general"}`;
+}
+
+export function makeLectureTimelineId(lectureId: string): string {
+  const safe = lectureId
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 72);
+  return `TIMELINE-${safe || "lecture"}`;
+}
+
+export function resolveQuestionImageSrc(keyOrUrl?: string | null): string | null {
+  if (!keyOrUrl || typeof keyOrUrl !== "string") return null;
+  const trimmed = keyOrUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("data:image/")) {
+    return trimmed;
+  }
+  return `/api/qbank/image?key=${encodeURIComponent(trimmed)}`;
+}
+
+export function formatSecToMMSS(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = safe % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+export function buildMasterAiOrganizerPrompt(subject: string, chapter: string): string {
+  return [
+    `You are an NTA NEET 2027 Master Question Bank Architect.`,
+    `Subject: ${subject} | Chapter: ${chapter}`,
+    `TASK:`,
+    `1. Take all the merged DPP / Batch Practice questions I attach or paste below.`,
+    `2. Classify EVERY question under its exact concise "subtopic" name (so my lecture video timeline can auto-trigger each subtopic's questions during class).`,
+    `3. Assign "difficulty" ("Easy" | "Medium" | "Hard") and "tag" ("dpp" | "pyq" | "curiosity" | "ncert_trap" | "nta_mcq").`,
+    `4. For every subtopic, also generate 3-5 extra high-curiosity NCERT Line Trap & NTA-pattern Master MCQs so each subtopic is 100% mastered during class.`,
+    `5. Return ONLY a strict valid JSON array (no markdown outside JSON) matching this schema:`,
+    `[`,
+    `  {`,
+    `    "subtopic": "Exact Sub-Topic Name",`,
+    `    "difficulty": "Easy",`,
+    `    "tag": "dpp",`,
+    `    "prompt": "Full question text here...",`,
+    `    "imageUrl": null,`,
+    `    "options": ["Option A", "Option B", "Option C", "Option D"],`,
+    `    "correctIndex": 0,`,
+    `    "explanation": "Crisp 1-2 line NCERT / formula explanation"`,
+    `  }`,
+    `]`,
+  ].join("\n");
+}
+
+function toCorrectIndex(val: unknown): 0 | 1 | 2 | 3 {
+  const n = typeof val === "number" ? val : Number(val);
+  if (n === 1) return 1;
+  if (n === 2) return 2;
+  if (n === 3) return 3;
+  return 0;
+}
+
+function toDifficulty(val: unknown): QuestionDifficulty {
+  if (typeof val === "string") {
+    const low = val.trim().toLowerCase();
+    if (low === "easy") return "Easy";
+    if (low === "hard") return "Hard";
+  }
+  return "Medium";
+}
+
+function toQuestionTag(val: unknown, fallback: QuestionTag = "nta_mcq"): QuestionTag {
+  if (
+    val === "curiosity" ||
+    val === "nta_mcq" ||
+    val === "dpp" ||
+    val === "pyq" ||
+    val === "ncert_trap"
+  ) {
+    return val;
+  }
+  return fallback;
+}
+
+function toQuestionSource(val: unknown, fallback: QuestionSource = "manual"): QuestionSource {
+  if (val === "dpp_pdf" || val === "ai_nta" || val === "manual") return val;
+  if (val === "DPP") return "dpp_pdf";
+  if (val === "AI-NTA") return "ai_nta";
+  return fallback;
+}
+
+function toOptionsTuple(raw: unknown): [string, string, string, string] {
+  const arr = Array.isArray(raw) ? raw.map((x) => String(x ?? "").trim()) : [];
+  return [
+    arr[0] || "Option A",
+    arr[1] || "Option B",
+    arr[2] || "Option C",
+    arr[3] || "Option D",
+  ];
+}
+
+function toOptionImagesTuple(
+  raw: unknown
+): [string | null, string | null, string | null, string | null] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const tuple: [string | null, string | null, string | null, string | null] = [
+    typeof raw[0] === "string" && raw[0].trim() ? raw[0].trim() : null,
+    typeof raw[1] === "string" && raw[1].trim() ? raw[1].trim() : null,
+    typeof raw[2] === "string" && raw[2].trim() ? raw[2].trim() : null,
+    typeof raw[3] === "string" && raw[3].trim() ? raw[3].trim() : null,
+  ];
+  return tuple.some((x) => x !== null) ? tuple : undefined;
+}
+
+export function createQuestionId(): string {
+  const rand = Math.random().toString(36).slice(2, 8);
+  return `q_${Date.now().toString(36)}_${rand}`;
+}
+
+export function createMarkerId(): string {
+  const rand = Math.random().toString(36).slice(2, 7);
+  return `tm_${Date.now().toString(36)}_${rand}`;
+}
+
+export function parseChapterBank(raw?: string | null): ChapterQuestionBankPayload | null {
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ChapterQuestionBankPayload>;
+    if (!parsed || !Array.isArray(parsed.questions)) return null;
+    const subject = String(parsed.subject || "General");
+    const chapter = String(parsed.chapter || "General");
+    const bankId = String(parsed.bankId || makeChapterBankId(subject, chapter));
+    const questions: BankQuestion[] = parsed.questions
+      .map((item): BankQuestion | null => {
+        if (!item || typeof item !== "object") return null;
+        const rec = item as Partial<BankQuestion>;
+        const prompt = String(rec.prompt || "").trim();
+        if (!prompt) return null;
+        return {
+          id: String(rec.id || createQuestionId()),
+          subject: String(rec.subject || subject),
+          chapter: String(rec.chapter || chapter),
+          subtopic: String(rec.subtopic || "General Concept").trim() || "General Concept",
+          difficulty: toDifficulty(rec.difficulty),
+          prompt,
+          imageKey:
+            typeof rec.imageKey === "string" && rec.imageKey.trim()
+              ? rec.imageKey.trim()
+              : undefined,
+          options: toOptionsTuple(rec.options),
+          optionImageKeys: toOptionImagesTuple(rec.optionImageKeys),
+          correctIndex: toCorrectIndex(rec.correctIndex),
+          explanation: String(rec.explanation || "").trim(),
+          tag: toQuestionTag(rec.tag, "nta_mcq"),
+          source: toQuestionSource(rec.source, "manual"),
+          isImportant: Boolean(rec.isImportant),
+          wrongCount: typeof rec.wrongCount === "number" && rec.wrongCount > 0 ? rec.wrongCount : 0,
+          solvedCount:
+            typeof rec.solvedCount === "number" && rec.solvedCount > 0 ? rec.solvedCount : 0,
+          lastAttemptedDate:
+            typeof rec.lastAttemptedDate === "string" ? rec.lastAttemptedDate : undefined,
+          createdAt:
+            typeof rec.createdAt === "string" ? rec.createdAt : new Date().toISOString(),
+        };
+      })
+      .filter((x): x is BankQuestion => x !== null);
+
+    return {
+      version: 1,
+      bankId,
+      subject,
+      chapter,
+      questions,
+      updatedAt:
+        typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function parseLectureTimeline(raw?: string | null): LectureTimelinePayload | null {
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<LectureTimelinePayload>;
+    if (!parsed || !Array.isArray(parsed.markers)) return null;
+    const lectureId = String(parsed.lectureId || "");
+    if (!lectureId) return null;
+    const markers: TimelineMarker[] = parsed.markers
+      .map((m): TimelineMarker | null => {
+        if (!m || typeof m !== "object") return null;
+        const rec = m as Partial<TimelineMarker>;
+        const subtopic = String(rec.subtopic || "").trim();
+        const timeSec = typeof rec.timeSec === "number" ? rec.timeSec : Number(rec.timeSec);
+        if (!subtopic || !Number.isFinite(timeSec) || timeSec < 0) return null;
+        const source: TimelineMarker["source"] =
+          rec.source === "ai_audio" || rec.source === "auto_split" || rec.source === "manual"
+            ? rec.source
+            : "auto_split";
+        return {
+          id: String(rec.id || createMarkerId()),
+          timeSec: Math.round(timeSec),
+          subtopic,
+          source,
+          summary: typeof rec.summary === "string" ? rec.summary : undefined,
+          createdAt:
+            typeof rec.createdAt === "string" ? rec.createdAt : new Date().toISOString(),
+        };
+      })
+      .filter((x): x is TimelineMarker => x !== null)
+      .sort((a, b) => a.timeSec - b.timeSec);
+
+    return {
+      version: 1,
+      timelineId: String(parsed.timelineId || makeLectureTimelineId(lectureId)),
+      lectureId,
+      subject: String(parsed.subject || "General"),
+      chapter: String(parsed.chapter || "General"),
+      durationSec: typeof parsed.durationSec === "number" ? parsed.durationSec : 0,
+      markers,
+      updatedAt:
+        typeof parsed.updatedAt === "string" ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface RawPackQuestion {
+  q?: string;
+  prompt?: string;
+  options?: unknown;
+  optionImages?: unknown;
+  optionImageKeys?: unknown;
+  imageUrl?: unknown;
+  imageKey?: unknown;
+  difficulty?: unknown;
+  answerIndex?: unknown;
+  correctIndex?: unknown;
+  explanation?: string;
+  subtopic?: string;
+  tag?: unknown;
+  source?: unknown;
+}
+
+interface RawPackTopic {
+  title?: string;
+  questions?: RawPackQuestion[];
+}
+
+interface RawPackObject {
+  topics?: RawPackTopic[];
+  questions?: RawPackQuestion[];
+}
+
+export function parseImportedQuestions(
+  rawInput: string,
+  subject: string,
+  chapter: string,
+  defaultSubtopic: string,
+  defaultSource: QuestionSource = "manual"
+): BankQuestion[] {
+  const trimmed = rawInput
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+  if (!trimmed) return [];
+
+  const now = new Date().toISOString();
+  const fallbackTopic = defaultSubtopic.trim() || "General Concept";
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+      const out: BankQuestion[] = [];
+
+      const pushRaw = (rq: RawPackQuestion, subtopicHint: string) => {
+        const prompt = String(rq.prompt || rq.q || "").trim();
+        if (!prompt) return;
+        const src = toQuestionSource(rq.source, defaultSource);
+        const defaultTag: QuestionTag = src === "dpp_pdf" ? "dpp" : "nta_mcq";
+        const imgRaw = rq.imageKey ?? rq.imageUrl;
+        const imageKey =
+          typeof imgRaw === "string" && imgRaw.trim() ? imgRaw.trim() : undefined;
+        out.push({
+          id: createQuestionId(),
+          subject,
+          chapter,
+          subtopic: String(rq.subtopic || subtopicHint || fallbackTopic).trim() || fallbackTopic,
+          difficulty: toDifficulty(rq.difficulty),
+          prompt,
+          imageKey,
+          options: toOptionsTuple(rq.options),
+          optionImageKeys: toOptionImagesTuple(rq.optionImageKeys ?? rq.optionImages),
+          correctIndex: toCorrectIndex(
+            rq.correctIndex !== undefined ? rq.correctIndex : rq.answerIndex
+          ),
+          explanation: String(rq.explanation || "").trim(),
+          tag: toQuestionTag(rq.tag, defaultTag),
+          source: src,
+          isImportant: false,
+          wrongCount: 0,
+          solvedCount: 0,
+          createdAt: now,
+        });
+      };
+
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (item && typeof item === "object") {
+            pushRaw(item as RawPackQuestion, fallbackTopic);
+          }
+        }
+      } else if (parsed && typeof parsed === "object") {
+        const obj = parsed as RawPackObject;
+        if (Array.isArray(obj.topics)) {
+          for (const topic of obj.topics) {
+            const tName = String(topic.title || fallbackTopic).trim() || fallbackTopic;
+            if (Array.isArray(topic.questions)) {
+              for (const q of topic.questions) {
+                pushRaw(q, tName);
+              }
+            }
+          }
+        }
+        if (Array.isArray(obj.questions)) {
+          for (const q of obj.questions) {
+            pushRaw(q, fallbackTopic);
+          }
+        }
+      }
+
+      if (out.length > 0) return out;
+    } catch {
+      // Fall through to plain-text parser
+    }
+  }
+
+  const blocks = trimmed
+    .split(/\n\s*\n+/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  const results: BankQuestion[] = [];
+
+  for (const block of blocks) {
+    const lines = block
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length < 3) continue;
+
+    let prompt = "";
+    const opts: string[] = [];
+    let correctIndex: 0 | 1 | 2 | 3 = 0;
+    let explanation = "";
+    let subtopic = fallbackTopic;
+    let difficulty: QuestionDifficulty = "Medium";
+
+    for (const line of lines) {
+      const subMatch = line.match(/^(?:subtopic|topic)\s*[:\-]\s*(.+)$/i);
+      if (subMatch) {
+        subtopic = subMatch[1].trim() || fallbackTopic;
+        continue;
+      }
+      const diffMatch = line.match(/^(?:difficulty|level)\s*[:\-]\s*(easy|medium|hard)/i);
+      if (diffMatch) {
+        difficulty = toDifficulty(diffMatch[1]);
+        continue;
+      }
+      const expMatch = line.match(/^(?:exp|explanation|reason)\s*[:\-]\s*(.+)$/i);
+      if (expMatch) {
+        explanation = expMatch[1].trim();
+        continue;
+      }
+      const ansMatch = line.match(/^(?:ans|answer|correct)\s*[:\-]\s*([A-D1-4])/i);
+      if (ansMatch) {
+        const tok = ansMatch[1].toUpperCase();
+        if (tok === "B" || tok === "2") correctIndex = 1;
+        else if (tok === "C" || tok === "3") correctIndex = 2;
+        else if (tok === "D" || tok === "4") correctIndex = 3;
+        else correctIndex = 0;
+        continue;
+      }
+      const optMatch = line.match(/^(?:[A-Da-d])[\)\.\:\-]\s*(.+)$/);
+      if (optMatch && opts.length < 4) {
+        opts.push(optMatch[1].trim());
+        continue;
+      }
+      if (!prompt) {
+        prompt = line.replace(/^(?:Q\d*[\.\)\:\-]?\s*)/i, "").trim();
+      } else if (opts.length === 0) {
+        prompt = `${prompt} ${line}`;
+      }
+    }
+
+    if (prompt && opts.length >= 2) {
+      results.push({
+        id: createQuestionId(),
+        subject,
+        chapter,
+        subtopic,
+        difficulty,
+        prompt,
+        options: toOptionsTuple(opts),
+        correctIndex,
+        explanation,
+        tag: defaultSource === "dpp_pdf" ? "dpp" : "nta_mcq",
+        source: defaultSource,
+        isImportant: false,
+        wrongCount: 0,
+        solvedCount: 0,
+        createdAt: now,
+      });
+    }
+  }
+
+  return results;
+}

@@ -27,10 +27,12 @@ import {
   Upload,
   X,
   ArrowLeft,
+  BookMarked,
   BookOpenCheck,
   CheckCircle2,
   Cpu,
   Feather,
+  Film,
   PlaySquare,
   Radar,
   Search,
@@ -58,6 +60,19 @@ import { parseRaptorDayState, type RaptorDayState, type RaptorLectureStep } from
 import { DailyTasksVault } from "@/components/DailyTasksVault";
 import { PrivateDiaryPanel } from "@/components/PrivateDiaryPanel";
 import { PhoneDrawerMenu } from "@/components/PhoneDrawerMenu";
+import { QuestionBankStudio } from "@/components/QuestionBankStudio";
+import {
+  StudyPlayerStudio,
+  type StudyPlayerLectureOption,
+} from "@/components/StudyPlayerStudio";
+import {
+  makeChapterBankId,
+  parseChapterBank,
+  parseLectureTimeline,
+  type ChapterOption,
+  type ChapterQuestionBankPayload,
+  type LectureTimelinePayload,
+} from "@/lib/questionBank";
 import { compressWorkoutImage, formatKB } from "@/lib/compressImage";
 import { getCurrentISTMinutes } from "@/lib/dateLock";
 import { computeThermalTheme } from "@/lib/thermalHeat";
@@ -178,7 +193,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  type NavKey = "schedule" | "backlog" | "test2pm" | "revision" | "tasks" | "diary" | "raptor";
+  type NavKey = "schedule" | "backlog" | "qbank" | "player" | "test2pm" | "revision" | "tasks" | "diary" | "raptor";
   const [activeNav, setActiveNav] = useState<NavKey>("schedule");
   const setActiveDayTab = useCallback((tab: "schedule" | "tasks" | "diary") => {
     setActiveNav(tab);
@@ -1339,12 +1354,146 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     [allBacklogLectures]
   );
 
+  const allChapterOptions = useMemo<ChapterOption[]>(() => {
+    const map = new Map<string, ChapterOption>();
+    for (const lec of lectures) {
+      const subject = lec.sub_subject || "General";
+      const chapter = lec.chapter || "General";
+      const bankId = makeChapterBankId(subject, chapter);
+      const existing = map.get(bankId);
+      if (existing) {
+        existing.lectureCount += 1;
+      } else {
+        map.set(bankId, { subject, chapter, bankId, lectureCount: 1 });
+      }
+    }
+    return Array.from(map.values());
+  }, [lectures]);
+
+  const questionBanksById = useMemo<Record<string, ChapterQuestionBankPayload>>(() => {
+    const map: Record<string, ChapterQuestionBankPayload> = {};
+    for (const [key, ov] of Object.entries(overridesById)) {
+      if (!key.startsWith("QBANK-")) continue;
+      const parsed = parseChapterBank(ov.custom_chapter);
+      if (parsed) {
+        map[parsed.bankId] = parsed;
+      }
+    }
+    return map;
+  }, [overridesById]);
+
+  const totalQuestionBankCount = useMemo(() => {
+    let total = 0;
+    for (const b of Object.values(questionBanksById)) {
+      total += b.questions.length;
+    }
+    return total;
+  }, [questionBanksById]);
+
+  const handleSaveQuestionBank = useCallback(
+    async (payload: ChapterQuestionBankPayload, toastMsg?: string) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই Question Bank সেভ করা যাবে");
+        return;
+      }
+      const res = await saveClassOverride({
+        lectureId: payload.bankId,
+        scheduleDate: initialTodayIST,
+        customStart24: "08:00",
+        isCompleted: payload.questions.length > 0,
+        isCustomBlock: false,
+        customSubSubject: payload.subject,
+        customChapter: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        if (toastMsg) notify(toastMsg);
+      } else {
+        notify(res.error || "Could not save Question Bank");
+      }
+    },
+    [isLocked, initialTodayIST, saveClassOverride, notify]
+  );
+
+  const timelinesById = useMemo<Record<string, LectureTimelinePayload>>(() => {
+    const map: Record<string, LectureTimelinePayload> = {};
+    for (const [key, ov] of Object.entries(overridesById)) {
+      if (!key.startsWith("TIMELINE-")) continue;
+      const parsed = parseLectureTimeline(ov.custom_chapter);
+      if (parsed) {
+        map[parsed.timelineId] = parsed;
+      }
+    }
+    return map;
+  }, [overridesById]);
+
+  const handleSaveLectureTimeline = useCallback(
+    async (payload: LectureTimelinePayload, toastMsg?: string) => {
+      if (isLocked) {
+        notify("Today-Only Lock: শুধুমাত্র আজকের তারিখেই Lecture Timeline সেভ করা যাবে");
+        return;
+      }
+      const res = await saveClassOverride({
+        lectureId: payload.timelineId,
+        scheduleDate: initialTodayIST,
+        customStart24: "08:00",
+        isCompleted: payload.markers.length > 0,
+        isCustomBlock: false,
+        customSubSubject: payload.subject,
+        customChapter: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        if (toastMsg) notify(toastMsg);
+      } else {
+        notify(res.error || "Could not save Lecture Timeline");
+      }
+    },
+    [isLocked, initialTodayIST, saveClassOverride, notify]
+  );
+
+  const todayPlayerLectures = useMemo<StudyPlayerLectureOption[]>(
+    () =>
+      selectedDayClasses.map((c) => ({
+        id: c.id,
+        subject: c.sub_subject || "General",
+        chapter: c.chapter || "General",
+        topic: c.topic || c.chapter || "Lecture",
+        lectureNo: c.lecture_no || "",
+        faculty: c.faculty || "",
+        date: c.date || selectedDate,
+      })),
+    [selectedDayClasses, selectedDate]
+  );
+
+  const allPlayerLectures = useMemo<StudyPlayerLectureOption[]>(
+    () =>
+      lectures.map((c) => ({
+        id: c.id,
+        subject: c.sub_subject || "General",
+        chapter: c.chapter || "General",
+        topic: c.topic || c.chapter || "Lecture",
+        lectureNo: c.lecture_no || "",
+        faculty: c.faculty || "",
+        date: c.date || "",
+      })),
+    [lectures]
+  );
+
   const secondaryHeaderMeta = useMemo(() => {
     switch (activeNav) {
       case "backlog":
         return {
           kicker: "Smart Priority Sprint",
           title: `${allBacklogLectures.length} Backlog Lectures · Bridge Queue`,
+        };
+      case "qbank":
+        return {
+          kicker: "Master Chapter Question Bank · v18 Image-Ready",
+          title: "Topic-Tagged MCQs, Ctrl+V Diagrams & Wrong Vault",
+        };
+      case "player":
+        return {
+          kicker: "Zero-Button Auto-Timeline Player · Phase 2",
+          title: "Local Video + Auto Topic Quiz Gate",
         };
       case "test2pm":
         return {
@@ -1427,7 +1576,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               <div className="text-[15px] font-bold tracking-tight text-[#18181B] flex items-center gap-1.5">
                 <span>Mission 100</span>
                 <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#EEF1E6] text-[#4A5D23]">
-                  OS v16
+                  OS v18
                 </span>
               </div>
               <div className="text-[11px] text-[#5A5D54] truncate">
@@ -1673,6 +1822,45 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               {sidebarExpanded && (
                 <span className="truncate">Backlog Sprint ({backlogRemainingCount})</span>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openNavView("qbank")}
+              title={`Question Bank (${totalQuestionBankCount} Qs)`}
+              className={`w-full flex items-center ${
+                sidebarExpanded ? "justify-between" : "justify-center"
+              } gap-3 px-3 py-2.5 rounded-xl text-sm transition ${
+                activeNav === "qbank"
+                  ? "font-semibold bg-[#EEF1E6] text-[#2C3618]"
+                  : "font-medium text-[#3F4238] hover:bg-[#F2F1EC]"
+              }`}
+            >
+              <span className="flex items-center gap-3.5 min-w-0">
+                <BookMarked className="w-5 h-5 shrink-0 text-[#4A5D23]" />
+                {sidebarExpanded && <span className="truncate">Question Bank</span>}
+              </span>
+              {sidebarExpanded && totalQuestionBankCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#EEF1E6] text-[#2C3618] text-[10px] font-bold tabular-nums">
+                  {totalQuestionBankCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => openNavView("player")}
+              title="Auto-Timeline Study Player"
+              className={`w-full flex items-center ${
+                sidebarExpanded ? "" : "justify-center"
+              } gap-3.5 px-3 py-2.5 rounded-xl text-sm transition ${
+                activeNav === "player"
+                  ? "font-semibold bg-[#EEF1E6] text-[#2C3618]"
+                  : "font-medium text-[#3F4238] hover:bg-[#F2F1EC]"
+              }`}
+            >
+              <Film className="w-5 h-5 shrink-0 text-[#CC1D24]" />
+              {sidebarExpanded && <span className="truncate">Study Player</span>}
             </button>
 
             <button
@@ -2575,7 +2763,30 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                   </button>
                 </div>
 
-                {activeNav === "tasks" ? (
+                {activeNav === "qbank" ? (
+                  <QuestionBankStudio
+                    chapters={allChapterOptions}
+                    banksById={questionBanksById}
+                    selectedDate={selectedDate}
+                    isLocked={isLocked}
+                    externalSubjectFilter={subjectFilter}
+                    externalSearchQuery={searchQuery}
+                    onSaveBank={handleSaveQuestionBank}
+                    onNotify={notify}
+                  />
+                ) : activeNav === "player" ? (
+                  <StudyPlayerStudio
+                    todayLectures={todayPlayerLectures}
+                    allLectures={allPlayerLectures}
+                    banksById={questionBanksById}
+                    timelinesById={timelinesById}
+                    selectedDate={selectedDate}
+                    isLocked={isLocked}
+                    onSaveTimeline={handleSaveLectureTimeline}
+                    onSaveBank={handleSaveQuestionBank}
+                    onNotify={notify}
+                  />
+                ) : activeNav === "tasks" ? (
                   <DailyTasksVault
                     selectedDate={selectedDate}
                     dateStatus={dateStatus}
@@ -3150,8 +3361,13 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           syncStatus={syncStatus}
           isStandaloneApp={isStandaloneApp}
           loggingOut={loggingOut}
+          questionBankCount={totalQuestionBankCount}
           onShiftDate={(delta) => goToDate(shiftDateISO(selectedDate, delta))}
           onGoToday={() => goToDate(initialTodayIST)}
+          onOpenQuestionBank={() => openNavView("qbank")}
+          onOpenStudyPlayer={() => openNavView("player")}
+          onOpenRevision={() => openNavView("revision")}
+          onOpenDiary={() => openNavView("diary")}
           onOpenCalendar={() => setCalendarOpen(true)}
           onOpenGallery={() => setGalleryOpen(true)}
           onOpenConfession={() => setConfessionOpen(true)}

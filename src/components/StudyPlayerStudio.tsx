@@ -1,0 +1,826 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  FastForward,
+  Film,
+  Pause,
+  Play,
+  Radio,
+  Rewind,
+  Sparkles,
+  Star,
+  Upload,
+  XCircle,
+} from "lucide-react";
+import {
+  createMarkerId,
+  DIFFICULTY_META,
+  formatSecToMMSS,
+  makeChapterBankId,
+  makeLectureTimelineId,
+  QUESTION_TAG_META,
+  resolveQuestionImageSrc,
+  type BankQuestion,
+  type ChapterQuestionBankPayload,
+  type LectureTimelinePayload,
+  type TimelineMarker,
+} from "@/lib/questionBank";
+
+export interface StudyPlayerLectureOption {
+  id: string;
+  subject: string;
+  chapter: string;
+  topic: string;
+  lectureNo: string;
+  faculty: string;
+  date: string;
+}
+
+interface StudyPlayerStudioProps {
+  todayLectures: StudyPlayerLectureOption[];
+  allLectures: StudyPlayerLectureOption[];
+  banksById: Record<string, ChapterQuestionBankPayload>;
+  timelinesById: Record<string, LectureTimelinePayload>;
+  selectedDate: string;
+  isLocked: boolean;
+  onSaveTimeline: (payload: LectureTimelinePayload, toastMsg?: string) => Promise<void>;
+  onSaveBank: (payload: ChapterQuestionBankPayload, toastMsg?: string) => Promise<void>;
+  onNotify: (msg: string) => void;
+}
+
+type QuizPaceMode = "sprint10" | "full" | "revision";
+
+interface CaptureVideoElement extends HTMLVideoElement {
+  captureStream?: () => MediaStream;
+  mozCaptureStream?: () => MediaStream;
+}
+
+interface AutoTimelineApiResponse {
+  ok?: boolean;
+  mode?: "gemini" | "fallback";
+  detectedSubtopic?: string | null;
+  topicFinished?: boolean;
+  confidence?: number;
+  summary?: string;
+}
+
+const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
+const SPEEDS = [1, 1.25, 1.5, 1.75, 2] as const;
+const AUDIO_CHUNK_MS = 4 * 60 * 1000; // 4 minutes silent background chunk
+
+export function StudyPlayerStudio({
+  todayLectures,
+  allLectures,
+  banksById,
+  timelinesById,
+  selectedDate,
+  isLocked,
+  onSaveTimeline,
+  onSaveBank,
+  onNotify,
+}: StudyPlayerStudioProps) {
+  const lectureList = useMemo(
+    () => (todayLectures.length > 0 ? todayLectures : allLectures.slice(0, 60)),
+    [todayLectures, allLectures]
+  );
+
+  const [selectedLectureId, setSelectedLectureId] = useState<string>(lectureList[0]?.id || "");
+  const activeLecture = useMemo(
+    () =>
+      allLectures.find((l) => l.id === selectedLectureId) ??
+      lectureList[0] ??
+      null,
+    [allLectures, lectureList, selectedLectureId]
+  );
+
+  const activeBankId = activeLecture
+    ? makeChapterBankId(activeLecture.subject, activeLecture.chapter)
+    : "";
+  const activeBank = activeBankId ? banksById[activeBankId] ?? null : null;
+
+  const activeTimelineId = activeLecture ? makeLectureTimelineId(activeLecture.id) : "";
+  const savedTimeline = activeTimelineId ? timelinesById[activeTimelineId] ?? null : null;
+
+  const bankSubtopics = useMemo(() => {
+    const list: string[] = [];
+    const seen = new Set<string>();
+    for (const q of activeBank?.questions ?? []) {
+      const s = q.subtopic.trim();
+      if (s && !seen.has(s)) {
+        seen.add(s);
+        list.push(s);
+      }
+    }
+    return list;
+  }, [activeBank]);
+
+  // Local Video File State (Zero Upload!)
+  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const [videoFileName, setVideoFileName] = useState<string>("");
+  const [durationSec, setDurationSec] = useState<number>(0);
+  const [currentSec, setCurrentSec] = useState<number>(0);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [playbackRate, setPlaybackRate] = useState<number>(1.5);
+  const [paceMode, setPaceMode] = useState<QuizPaceMode>("sprint10");
+
+  // Auto-Timeline Engine State
+  const [aiStatus, setAiStatus] = useState<string>("Ready — Load local .mp4/.webm to start");
+  const [aiModeBadge, setAiModeBadge] = useState<"cached" | "ai_listening" | "auto_split">(
+    "auto_split"
+  );
+  const [triggeredMarkerIds, setTriggeredMarkerIds] = useState<string[]>([]);
+
+  // Active Auto-Pause Quiz Gate State
+  const [activeGateSubtopic, setActiveGateSubtopic] = useState<string | null>(null);
+  const [activeGateQuestions, setActiveGateQuestions] = useState<BankQuestion[]>([]);
+  const [gateIndex, setGateIndex] = useState<number>(0);
+  const [gateAnswers, setGateAnswers] = useState<Record<string, number>>({});
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunkTimerRef = useRef<number | null>(null);
+
+  // Clean up object URL on unmount or file change
+  useEffect(() => {
+    return () => {
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
+    };
+  }, [videoUrl]);
+
+  // Compute Effective Markers:
+  // Layer 1: Saved Timeline (Cached Forever!)
+  // Layer 3: Automatic Equal-Split Checkpoints across Question Bank Sub-Topics (Zero Button!)
+  const effectiveMarkers = useMemo<TimelineMarker[]>(() => {
+    if (savedTimeline && savedTimeline.markers.length > 0) {
+      return savedTimeline.markers;
+    }
+    if (durationSec <= 60 || bankSubtopics.length === 0) return [];
+    const n = bankSubtopics.length;
+    return bankSubtopics.map((subtopic, idx) => {
+      const frac = Math.min(0.95, ((idx + 1) / (n + 0.15)));
+      return {
+        id: `auto_${idx}_${subtopic}`,
+        timeSec: Math.round(durationSec * frac),
+        subtopic,
+        source: "auto_split",
+        createdAt: "",
+      };
+    });
+  }, [savedTimeline, durationSec, bankSubtopics]);
+
+  useEffect(() => {
+    if (savedTimeline && savedTimeline.markers.length > 0) {
+      setAiModeBadge("cached");
+      setAiStatus(
+        `Cached Timeline Loaded (${savedTimeline.markers.length} topics) — Zero AI needed!`
+      );
+    } else if (bankSubtopics.length === 0) {
+      setAiModeBadge("auto_split");
+      setAiStatus("Add questions to this chapter's Question Bank to enable auto-quiz checkpoints.");
+    } else {
+      setAiModeBadge("auto_split");
+      setAiStatus(
+        `Zero-Button Auto-Sync Active (${bankSubtopics.length} sub-topics from Question Bank)`
+      );
+    }
+  }, [savedTimeline, bankSubtopics.length]);
+
+  const openQuizGateForSubtopic = useCallback(
+    (subtopic: string) => {
+      if (!activeBank) return;
+      const matching = activeBank.questions.filter(
+        (q) => q.subtopic.trim().toLowerCase() === subtopic.trim().toLowerCase()
+      );
+      if (matching.length === 0) return;
+
+      let picked: BankQuestion[];
+      if (paceMode === "revision") {
+        const rev = matching.filter((q) => q.wrongCount > 0 || q.isImportant);
+        picked = rev.length > 0 ? rev : matching.slice(0, 10);
+      } else if (paceMode === "sprint10") {
+        const unsolved = matching.filter((q) => q.solvedCount === 0);
+        const pool = unsolved.length > 0 ? unsolved : matching;
+        const order: Record<string, number> = { Easy: 0, Medium: 1, Hard: 2 };
+        picked = [...pool]
+          .sort((a, b) => (order[a.difficulty] ?? 1) - (order[b.difficulty] ?? 1))
+          .slice(0, 10);
+      } else {
+        const unsolved = matching.filter((q) => q.solvedCount === 0);
+        picked = unsolved.length > 0 ? unsolved : matching;
+      }
+
+      if (videoRef.current && !videoRef.current.paused) {
+        videoRef.current.pause();
+      }
+      setActiveGateSubtopic(subtopic);
+      setActiveGateQuestions(picked);
+      setGateIndex(0);
+      setGateAnswers({});
+    },
+    [activeBank, paceMode]
+  );
+
+  // Layer 2: Silent Background Audio Chunk Scanner (Zero Button Press!)
+  const sendAudioChunkToAi = useCallback(
+    async (blob: Blob) => {
+      if (!activeLecture || bankSubtopics.length === 0 || blob.size < 2000) return;
+      try {
+        const base64 = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const s = typeof reader.result === "string" ? reader.result : "";
+            const i = s.indexOf(",");
+            resolve(i >= 0 ? s.slice(i + 1) : s);
+          };
+          reader.readAsDataURL(blob);
+        });
+
+        const covered = (savedTimeline?.markers ?? []).map((m) => m.subtopic);
+        const nowSec = Math.round(videoRef.current?.currentTime || 0);
+
+        const res = await fetch("/api/auto-timeline", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            audioBase64: base64,
+            mimeType: blob.type || "audio/webm",
+            chapter: activeLecture.chapter,
+            subject: activeLecture.subject,
+            subtopics: bankSubtopics,
+            currentSec: nowSec,
+            alreadyCoveredSubtopics: covered,
+          }),
+        });
+        const json = (await res.json()) as AutoTimelineApiResponse;
+        if (json.mode === "gemini") {
+          setAiModeBadge("ai_listening");
+          if (json.detectedSubtopic) {
+            setAiStatus(
+              `AI Listening: "${json.detectedSubtopic}"${json.summary ? ` — ${json.summary}` : ""}`
+            );
+          }
+          if (json.detectedSubtopic && json.topicFinished && !covered.includes(json.detectedSubtopic)) {
+            const newMarker: TimelineMarker = {
+              id: createMarkerId(),
+              timeSec: nowSec,
+              subtopic: json.detectedSubtopic,
+              source: "ai_audio",
+              summary: json.summary,
+              createdAt: new Date().toISOString(),
+            };
+            const nextPayload: LectureTimelinePayload = {
+              version: 1,
+              timelineId: activeTimelineId,
+              lectureId: activeLecture.id,
+              subject: activeLecture.subject,
+              chapter: activeLecture.chapter,
+              durationSec: Math.round(durationSec),
+              markers: [...(savedTimeline?.markers ?? []), newMarker].sort(
+                (a, b) => a.timeSec - b.timeSec
+              ),
+              updatedAt: new Date().toISOString(),
+            };
+            setTriggeredMarkerIds((prev) => [...prev, newMarker.id]);
+            if (!isLocked) {
+              await onSaveTimeline(
+                nextPayload,
+                `Auto-Pinned "${json.detectedSubtopic}" at ${formatSecToMMSS(nowSec)} ✓`
+              );
+            }
+            openQuizGateForSubtopic(json.detectedSubtopic);
+          }
+        } else {
+          setAiModeBadge("auto_split");
+          setAiStatus("Smart Auto-Checkpoint Active (Add GEMINI_API_KEY on Render for live Bengali audio AI)");
+        }
+      } catch {
+        // Silent fallback — never interrupt study
+      }
+    },
+    [
+      activeLecture,
+      bankSubtopics,
+      savedTimeline,
+      activeTimelineId,
+      durationSec,
+      isLocked,
+      onSaveTimeline,
+      openQuizGateForSubtopic,
+    ]
+  );
+
+  // Automatically start/stop silent background audio recorder while playing (only if no cached timeline yet!)
+  useEffect(() => {
+    const stopScanner = () => {
+      if (chunkTimerRef.current) {
+        window.clearInterval(chunkTimerRef.current);
+        chunkTimerRef.current = null;
+      }
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+      recorderRef.current = null;
+    };
+
+    if (
+      !isPlaying ||
+      !videoRef.current ||
+      bankSubtopics.length === 0 ||
+      (savedTimeline && savedTimeline.markers.length >= bankSubtopics.length) ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      stopScanner();
+      return;
+    }
+
+    const vid = videoRef.current as CaptureVideoElement;
+    const streamFn = vid.captureStream ?? vid.mozCaptureStream;
+    if (!streamFn) return;
+
+    try {
+      const fullStream = streamFn.call(vid);
+      const audioTracks = fullStream.getAudioTracks();
+      if (audioTracks.length === 0) return;
+
+      const audioOnlyStream = new MediaStream(audioTracks);
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const rec = new MediaRecorder(audioOnlyStream, {
+        mimeType,
+        audioBitsPerSecond: 16000,
+      });
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      rec.onstop = () => {
+        if (chunks.length > 0) {
+          const combined = new Blob(chunks.splice(0, chunks.length), { type: mimeType });
+          void sendAudioChunkToAi(combined);
+        }
+      };
+
+      rec.start();
+      recorderRef.current = rec;
+      setAiModeBadge("ai_listening");
+
+      chunkTimerRef.current = window.setInterval(() => {
+        if (recorderRef.current && recorderRef.current.state === "recording") {
+          recorderRef.current.stop();
+          try {
+            recorderRef.current.start();
+          } catch {
+            // ignore
+          }
+        }
+      }, AUDIO_CHUNK_MS);
+    } catch {
+      // Browser does not allow captureStream — Layer 3 Auto-Checkpoints continue automatically!
+    }
+
+    return stopScanner;
+  }, [isPlaying, bankSubtopics.length, savedTimeline, sendAudioChunkToAi]);
+
+  // Monitor playback time & auto-trigger Quiz Gate on cached or auto-split checkpoints!
+  const handleTimeUpdate = () => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    const now = vid.currentTime;
+    setCurrentSec(now);
+
+    if (activeGateSubtopic || effectiveMarkers.length === 0) return;
+    for (const marker of effectiveMarkers) {
+      if (
+        !triggeredMarkerIds.includes(marker.id) &&
+        now >= marker.timeSec &&
+        now <= marker.timeSec + 3
+      ) {
+        setTriggeredMarkerIds((prev) => [...prev, marker.id]);
+        openQuizGateForSubtopic(marker.subtopic);
+        break;
+      }
+    }
+  };
+
+  function handleSelectLocalVideo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    const nextUrl = URL.createObjectURL(file);
+    setVideoUrl(nextUrl);
+    setVideoFileName(file.name);
+    setTriggeredMarkerIds([]);
+    setActiveGateSubtopic(null);
+    onNotify(`Loaded "${file.name}" — Press Play for Zero-Button Auto-Quiz ✓`);
+  }
+
+  async function handleGateAnswer(q: BankQuestion, chosenIdx: number) {
+    setGateAnswers((prev) => ({ ...prev, [q.id]: chosenIdx }));
+    if (isLocked || !activeBank) return;
+    const isRight = chosenIdx === q.correctIndex;
+    const nextQuestions = activeBank.questions.map((item) =>
+      item.id === q.id
+        ? {
+            ...item,
+            solvedCount: item.solvedCount + 1,
+            wrongCount: isRight ? item.wrongCount : item.wrongCount + 1,
+            lastAttemptedDate: selectedDate,
+          }
+        : item
+    );
+    await onSaveBank(
+      {
+        ...activeBank,
+        questions: nextQuestions,
+        updatedAt: new Date().toISOString(),
+      },
+      isRight ? undefined : "Added to Wrong Vault"
+    );
+  }
+
+  async function handleGateStar(qId: string) {
+    if (isLocked || !activeBank) return;
+    const nextQuestions = activeBank.questions.map((item) =>
+      item.id === qId ? { ...item, isImportant: !item.isImportant } : item
+    );
+    await onSaveBank(
+      { ...activeBank, questions: nextQuestions, updatedAt: new Date().toISOString() },
+      "Updated Important ★"
+    );
+  }
+
+  function handleResumeFromGate() {
+    setActiveGateSubtopic(null);
+    setActiveGateQuestions([]);
+    if (videoRef.current) {
+      void videoRef.current.play();
+    }
+  }
+
+  const currentGateQ = activeGateQuestions[gateIndex] ?? null;
+
+  return (
+    <div className="space-y-5">
+      {/* Top Controls Bar: Lecture Selector + Video Loader + Pace Mode */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 p-4 rounded-2xl bg-[#FAF9F6] border border-[#E6E4DC]">
+        <div className="lg:col-span-5">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5A5D54] mb-1">
+            Linked Lecture &amp; Chapter Question Bank
+          </label>
+          <select
+            value={activeLecture?.id || ""}
+            onChange={(e) => {
+              setSelectedLectureId(e.target.value);
+              setTriggeredMarkerIds([]);
+              setActiveGateSubtopic(null);
+            }}
+            className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFDDD4] text-xs font-semibold text-[#18181B]"
+          >
+            {lectureList.map((lec) => {
+              const bid = makeChapterBankId(lec.subject, lec.chapter);
+              const qCount = banksById[bid]?.questions.length ?? 0;
+              return (
+                <option key={lec.id} value={lec.id}>
+                  {lec.subject} · {lec.chapter} (L{lec.lectureNo}) {qCount > 0 ? `· ${qCount} Qs` : ""}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+
+        <div className="lg:col-span-3">
+          <label className="block text-[10px] font-bold uppercase tracking-wider text-[#5A5D54] mb-1">
+            Auto-Quiz Pacing
+          </label>
+          <select
+            value={paceMode}
+            onChange={(e) => setPaceMode(e.target.value as QuizPaceMode)}
+            className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFDDD4] text-xs font-semibold text-[#18181B]"
+          >
+            <option value="sprint10">Sprint Batch (10 Qs / Topic)</option>
+            <option value="full">Full Topic Mastery (All Unsolved)</option>
+            <option value="revision">Revision Mode (Wrong + ★ Only)</option>
+          </select>
+        </div>
+
+        <div className="lg:col-span-4 flex items-end">
+          <label className="w-full cursor-pointer flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#4A5D23] hover:bg-[#3B4B1B] text-white text-xs font-semibold shadow-sm transition">
+            <Upload className="w-4 h-4" />
+            <span className="truncate">{videoFileName || "Open Offline Lecture (.mp4 / .webm)"}</span>
+            <input
+              type="file"
+              accept="video/mp4,video/webm,video/*"
+              onChange={handleSelectLocalVideo}
+              className="hidden"
+            />
+          </label>
+        </div>
+      </div>
+
+      {/* Zero-Button Auto-Timeline Status Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-white border border-[#E6E4DC]">
+        <div className="flex items-center gap-2 text-xs text-[#18181B]">
+          <Radio
+            className={`w-4 h-4 shrink-0 ${
+              aiModeBadge === "ai_listening"
+                ? "text-[#CC1D24] animate-pulse"
+                : "text-[#4A5D23]"
+            }`}
+          />
+          <span className="font-semibold">
+            {aiModeBadge === "cached"
+              ? "CACHED TIMELINE"
+              : aiModeBadge === "ai_listening"
+              ? "ZERO-BUTTON AI LISTENING"
+              : "AUTO-CHECKPOINT SYNC"}
+          </span>
+          <span className="text-[#5A5D54]">— {aiStatus}</span>
+        </div>
+
+        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF1E6] text-[#2C3618]">
+          {activeBank?.questions.length ?? 0} Bank Qs · {bankSubtopics.length} Sub-Topics
+        </span>
+      </div>
+
+      {/* Main Video Stage + Auto-Pause Quiz Gate Overlay */}
+      <div className="relative rounded-2xl overflow-hidden border border-[#E6E4DC] bg-[#18181B]">
+        {videoUrl ? (
+          <div className="relative">
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                setDurationSec(v.duration || 0);
+                v.playbackRate = playbackRate;
+              }}
+              onTimeUpdate={handleTimeUpdate}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              controls
+              className="w-full max-h-[480px] bg-black"
+            />
+
+            {/* Speed & Seek Control Bar */}
+            <div className="bg-white border-t border-[#E6E4DC] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (videoRef.current) videoRef.current.currentTime = Math.max(0, currentSec - 10);
+                  }}
+                  className="p-2 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#18181B]"
+                  title="-10s"
+                >
+                  <Rewind className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!videoRef.current) return;
+                    if (videoRef.current.paused) void videoRef.current.play();
+                    else videoRef.current.pause();
+                  }}
+                  className="px-4 py-2 rounded-full bg-[#2C3618] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                  <span>{isPlaying ? "Pause" : "Play"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (videoRef.current) videoRef.current.currentTime = Math.min(durationSec, currentSec + 10);
+                  }}
+                  className="p-2 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#18181B]"
+                  title="+10s"
+                >
+                  <FastForward className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-mono font-semibold text-[#5A5D54] ml-1">
+                  {formatSecToMMSS(currentSec)} / {formatSecToMMSS(durationSec)}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {SPEEDS.map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => {
+                      setPlaybackRate(sp);
+                      if (videoRef.current) videoRef.current.playbackRate = sp;
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+                      playbackRate === sp
+                        ? "bg-[#CC1D24] text-white"
+                        : "bg-[#F2F1EC] text-[#3F4238] hover:bg-[#E6E4DC]"
+                    }`}
+                  >
+                    {sp}x
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="p-12 text-center bg-[#FAF9F6] space-y-3">
+            <Film className="w-10 h-10 text-[#4A5D23] mx-auto" />
+            <div className="font-editorial text-xl font-semibold text-[#18181B]">
+              Zero-Lag Local Study Player (1.5x–2.0x)
+            </div>
+            <p className="text-xs text-[#5A5D54] max-w-md mx-auto leading-relaxed">
+              উপরের সবুজ বাটন থেকে তোমার পিসির অফলাইন লেকচার (`.mp4`/`.webm`) সিলেক্ট করো। কোনো
+              ভিডিও আপলোড হবে না — প্লে করলেই অটোমেটিক টাইমলাইন ও Question Bank সিঙ্ক চালু হবে!
+            </p>
+          </div>
+        )}
+
+        {/* AUTO-PAUSE IN-CLASS QUIZ GATE OVERLAY */}
+        {activeGateSubtopic && currentGateQ && (
+          <div className="absolute inset-0 z-30 bg-[#FAF9F6]/98 backdrop-blur-md p-4 sm:p-6 overflow-y-auto flex flex-col justify-between">
+            <div className="space-y-4 max-w-3xl mx-auto w-full">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E4DC]">
+                <div>
+                  <span className="text-[10px] font-bold uppercase tracking-widest text-[#CC1D24] inline-flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5" /> AUTO-PAUSE TOPIC GATE
+                  </span>
+                  <h3 className="font-editorial text-lg font-semibold text-[#18181B]">
+                    {activeGateSubtopic} · Question {gateIndex + 1} of {activeGateQuestions.length}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleResumeFromGate}
+                  className="px-3.5 py-1.5 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-xs font-semibold text-[#18181B]"
+                >
+                  Skip &amp; Resume Video
+                </button>
+              </div>
+
+              <div className="rounded-2xl bg-white border border-[#E6E4DC] p-4 shadow-sm space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                        (QUESTION_TAG_META[currentGateQ.tag] ?? QUESTION_TAG_META.nta_mcq).pillClass
+                      }`}
+                    >
+                      {(QUESTION_TAG_META[currentGateQ.tag] ?? QUESTION_TAG_META.nta_mcq).short}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                        (DIFFICULTY_META[currentGateQ.difficulty] ?? DIFFICULTY_META.Medium).pillClass
+                      }`}
+                    >
+                      {currentGateQ.difficulty}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleGateStar(currentGateQ.id)}
+                    className="p-1.5 rounded-lg border border-[#E6E4DC] bg-[#FAF9F6] text-amber-600"
+                    title="Star Important for Weekly Practice"
+                  >
+                    <Star
+                      className={`w-4 h-4 ${
+                        currentGateQ.isImportant ? "fill-amber-500 text-amber-500" : ""
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <p className="text-sm font-semibold text-[#18181B] leading-relaxed">
+                  {currentGateQ.prompt}
+                </p>
+
+                {resolveQuestionImageSrc(currentGateQ.imageKey) && (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={resolveQuestionImageSrc(currentGateQ.imageKey) || ""}
+                    alt="Question diagram"
+                    className="max-h-48 w-auto rounded-xl border border-[#E6E4DC] object-contain"
+                  />
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {currentGateQ.options.map((opt, idx) => {
+                    const chosen = gateAnswers[currentGateQ.id];
+                    const answered = chosen !== undefined;
+                    let cls =
+                      "text-left px-3 py-2.5 rounded-xl border text-xs font-medium flex items-center gap-2 transition ";
+                    if (!answered) {
+                      cls += "bg-[#FAF9F6] border-[#E6E4DC] text-[#18181B] hover:border-[#4A5D23]";
+                    } else if (idx === currentGateQ.correctIndex) {
+                      cls += "bg-[#EEF1E6] border-[#4A5D23] text-[#2C3618] font-bold";
+                    } else if (idx === chosen) {
+                      cls += "bg-[#FDF2F2] border-[#CC1D24] text-[#CC1D24] font-bold";
+                    } else {
+                      cls += "bg-[#FAF9F6] border-[#E6E4DC] text-[#7B7E74] opacity-70";
+                    }
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => void handleGateAnswer(currentGateQ, idx)}
+                        className={cls}
+                      >
+                        <span className="font-bold">{OPTION_LETTERS[idx]}.</span>
+                        <span className="flex-1">{opt}</span>
+                        {answered && idx === currentGateQ.correctIndex && (
+                          <CheckCircle2 className="w-4 h-4 text-[#4A5D23]" />
+                        )}
+                        {answered && idx === chosen && idx !== currentGateQ.correctIndex && (
+                          <XCircle className="w-4 h-4 text-[#CC1D24]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {gateAnswers[currentGateQ.id] !== undefined && currentGateQ.explanation && (
+                  <div className="p-3 rounded-xl bg-[#EEF1E6]/70 border border-[#C9D3B2] text-xs text-[#2C3618]">
+                    <strong>Concept:</strong> {currentGateQ.explanation}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <button
+                  type="button"
+                  disabled={gateIndex === 0}
+                  onClick={() => setGateIndex((i) => Math.max(0, i - 1))}
+                  className="px-4 py-2 rounded-full bg-[#F2F1EC] text-xs font-semibold text-[#18181B] disabled:opacity-40"
+                >
+                  ← Previous
+                </button>
+                {gateIndex + 1 < activeGateQuestions.length ? (
+                  <button
+                    type="button"
+                    onClick={() => setGateIndex((i) => i + 1)}
+                    className="px-5 py-2 rounded-full bg-[#4A5D23] text-white text-xs font-semibold"
+                  >
+                    Next Question →
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResumeFromGate}
+                    className="px-5 py-2 rounded-full bg-[#CC1D24] text-white text-xs font-semibold"
+                  >
+                    Topic Mastered · Resume Lecture →
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Interactive Timeline Chips Strip (Click any checkpoint to jump or practice!) */}
+      {effectiveMarkers.length > 0 && (
+        <div className="rounded-2xl border border-[#E6E4DC] bg-white p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-[#2C3618]">
+              Auto-Synced Topic Timeline ({effectiveMarkers.length} Checkpoints)
+            </h4>
+            <span className="text-[11px] text-[#5A5D54]">
+              Click any chip to jump &amp; test that sub-topic
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {effectiveMarkers.map((m) => {
+              const done = triggeredMarkerIds.includes(m.id);
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    if (videoRef.current) videoRef.current.currentTime = m.timeSec;
+                    openQuizGateForSubtopic(m.subtopic);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition ${
+                    done
+                      ? "bg-[#EEF1E6] border-[#4A5D23] text-[#2C3618]"
+                      : "bg-[#FAF9F6] border-[#E6E4DC] text-[#18181B] hover:border-[#4A5D23]"
+                  }`}
+                >
+                  <span className="font-mono text-[11px] text-[#CC1D24]">
+                    {formatSecToMMSS(m.timeSec)}
+                  </span>
+                  <span>{m.subtopic}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
