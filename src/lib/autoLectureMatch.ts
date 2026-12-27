@@ -1,0 +1,277 @@
+import scheduleData from "@/data/merged_schedule.json";
+
+interface ScheduleLecture {
+  id: string;
+  sub_subject: string;
+  chapter: string;
+  topic?: string;
+  lecture_no: string | number;
+  date: string;
+  is_backlog?: boolean;
+}
+
+export interface IncomingActiveSession {
+  title: string;
+  folderPath?: string;
+  app?: string;
+  mode: "online" | "offline";
+  currentSec?: number;
+  durationSec?: number;
+  progressPct?: number;
+  ended?: boolean;
+}
+
+export interface MatchedLectureResult {
+  kind: "today_scheduled" | "backlog" | "new_slide";
+  lectureId: string;
+  slideLectureId: string;
+  subject: string;
+  chapter: string;
+  lectureNo: string;
+  isBacklog: boolean;
+  progressPct: number;
+  currentSec: number;
+  durationSec: number;
+  completed: boolean;
+}
+
+const ALL_LECTURES: ScheduleLecture[] = Array.isArray(
+  (scheduleData as { lectures?: ScheduleLecture[] }).lectures
+)
+  ? ((scheduleData as { lectures: ScheduleLecture[] }).lectures)
+  : [];
+
+const ABBREVIATIONS: Array<[RegExp, string]> = [
+  [/\bbf\b/gi, "body fluids circulation"],
+  [/\bgoc\b/gi, "general organic chemistry"],
+  [/\bnlm\b/gi, "laws of motion"],
+  [/\bwpe\b/gi, "work energy power"],
+  [/\bshm\b/gi, "oscillations"],
+  [/\bktg\b/gi, "kinetic theory"],
+  [/\bemi\b/gi, "electromagnetic induction"],
+  [/\bemw\b/gi, "electromagnetic waves"],
+  [/\biupac\b/gi, "iupac organic"],
+  [/\bchem\b/gi, "chemistry"],
+  [/\bphy\b/gi, "physics"],
+  [/\bzoo\b/gi, "zoology"],
+  [/\bbot\b/gi, "botany"],
+  [/\bthermo\b/gi, "thermodynamics"],
+  [/\belectro\b/gi, "electrostatics"],
+  [/\bbiotech\b/gi, "biotechnology"],
+  [/\brepro\b/gi, "reproduction"],
+];
+
+const STOPWORDS = new Set([
+  "the", "and", "of", "in", "to", "for", "with", "on", "at", "by", "from",
+  "mp4", "mkv", "webm", "avi", "mov", "pdf", "lecture", "lec", "class",
+  "part", "ch", "chapter", "yakeen", "neet", "pw", "live", "recorded",
+  "past", "oxisome", "downloads", "videos", "users", "d", "c", "e", "g",
+  "no", "dpp", "batch", "schedule", "details", "youtube", "stream", "testuk",
+]);
+
+function normalizeText(raw: string): string {
+  let text = raw.replace(/[\\/_.\-:()[\]|]+/g, " ");
+  for (const [rx, rep] of ABBREVIATIONS) {
+    text = text.replace(rx, ` ${rep} `);
+  }
+  return text.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function tokenize(raw: string): string[] {
+  return normalizeText(raw)
+    .split(" ")
+    .filter((w) => w.length >= 2 && !STOPWORDS.has(w) && !/^\d+$/.test(w));
+}
+
+function extractLectureNumber(title: string, folderPath?: string): number | null {
+  const combined = `${folderPath || ""} ${title}`;
+  const patterns = [
+    /(?:lecture|lec|class|part|ep|l)[\s\-_#:.]*0*(\d{1,2})\b/i,
+    /[a-z]{1,4}[\-_]0*(\d{1,2})(?:\.[a-z0-9]+)?\b/i,
+    /\b0*(\d{1,2})\s*(?:\||-|:)\s*/i,
+  ];
+  for (const rx of patterns) {
+    const m = combined.match(rx);
+    if (m && m[1]) {
+      const n = parseInt(m[1], 10);
+      if (n >= 1 && n <= 40) return n;
+    }
+  }
+  return null;
+}
+
+function detectSubject(combined: string): string {
+  const low = combined.toLowerCase();
+  if (/zoology|body fluid|breathing|excretory|neural|locomotion|chemical coord|human repro|animal kingdom|biomolecule/.test(low)) {
+    return "Zoology";
+  }
+  if (/botany|plant|photosynthesis|respiration in plants|cell cycle|cell the unit|morphology|anatomy of flowering|genetics|molecular basis/.test(low)) {
+    return "Botany";
+  }
+  if (/organic|iupac|isomer|hydrocarbon|goc|haloalkane|alcohol|aldehyde|amine/.test(low)) {
+    return "Organic Chemistry";
+  }
+  if (/inorganic|periodic|chemical bonding|p-block|d-block|coordination/.test(low)) {
+    return "Inorganic Chemistry";
+  }
+  if (/physical chem|mole|atomic structure|thermodynamics|equilibrium|redox|solutions|kinetics|electrochem/.test(low)) {
+    return "Physical Chemistry";
+  }
+  if (/physics|motion|kinematics|newton|gravitation|rotational|optics|wave|current|magnet|semiconductor|electrostat/.test(low)) {
+    return "Physics";
+  }
+  return "Self Study";
+}
+
+function cleanDisplayChapter(title: string, folderPath?: string): string {
+  if (folderPath) {
+    const parts = folderPath.split(/[\\/]+/).filter(Boolean);
+    const meaningful = parts.filter(
+      (p) =>
+        !/^(c:|d:|e:|g:|users|desktop|downloads|documents|past|oxisome|videos|pw|yakeen|neet)$/i.test(p) &&
+        !/\.(mp4|mkv|avi|webm|mov)$/i.test(p)
+    );
+    if (meaningful.length >= 2) {
+      return meaningful.slice(-2).join(" · ").slice(0, 110);
+    }
+    if (meaningful.length === 1) {
+      return `${meaningful[0]} · ${title.replace(/\.(mp4|mkv|avi|webm|mov)$/i, "")}`.slice(0, 110);
+    }
+  }
+  return title.replace(/\.(mp4|mkv|avi|webm|mov)$/i, "").trim().slice(0, 110) || "Live Study Session";
+}
+
+function stableHash(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x1a2b3c4d;
+  for (let i = 0; i < input.length; i++) {
+    const c = input.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= c;
+    h2 = Math.imul(h2, 0x27d4eb2d) >>> 0;
+  }
+  return `${h1.toString(36)}${h2.toString(36)}`.replace(/[^a-z0-9]/gi, "").slice(0, 12).toUpperCase();
+}
+
+function scoreLecture(lec: ScheduleLecture, tokens: string[], lecNum: number | null, detectedSubj: string): number {
+  const lecTokens = new Set(tokenize(`${lec.sub_subject} ${lec.chapter} ${lec.topic || ""}`));
+  if (lecTokens.size === 0 || tokens.length === 0) return 0;
+
+  let overlap = 0;
+  for (const t of tokens) {
+    if (lecTokens.has(t)) {
+      overlap += 2;
+    } else {
+      for (const lt of lecTokens) {
+        if (lt.length >= 4 && t.length >= 4 && (lt.startsWith(t) || t.startsWith(lt))) {
+          overlap += 1.5;
+          break;
+        }
+      }
+    }
+  }
+  if (overlap < 2) return 0;
+
+  let score = overlap;
+  if (
+    detectedSubj !== "Self Study" &&
+    lec.sub_subject.toLowerCase().includes(detectedSubj.split(" ")[0].toLowerCase())
+  ) {
+    score += 2.5;
+  }
+  const parsedLecNo = parseInt(String(lec.lecture_no), 10);
+  if (lecNum !== null && Number.isFinite(parsedLecNo)) {
+    if (parsedLecNo === lecNum) score += 5;
+    else score -= 1.5;
+  }
+  return score;
+}
+
+export function matchActiveSessionToLecture(
+  session: IncomingActiveSession,
+  todayIST: string
+): MatchedLectureResult {
+  const currentSec = Math.max(0, Math.round(Number(session.currentSec) || 0));
+  const durationSec = Math.max(0, Math.round(Number(session.durationSec) || 0));
+  let progressPct =
+    typeof session.progressPct === "number" && Number.isFinite(session.progressPct)
+      ? Math.min(100, Math.max(0, Math.round(session.progressPct)))
+      : durationSec > 0
+      ? Math.min(100, Math.round((currentSec / durationSec) * 100))
+      : 0;
+  if (session.ended) progressPct = 100;
+  const completed = Boolean(session.ended) || progressPct >= 90;
+
+  const combined = `${session.folderPath || ""} ${session.title || ""}`.trim();
+  const tokens = tokenize(combined);
+  const lecNum = extractLectureNumber(session.title || "", session.folderPath);
+  const detectedSubj = detectSubject(combined);
+
+  // 1. Check today's scheduled lectures first
+  let bestToday: { lec: ScheduleLecture; score: number } | null = null;
+  for (const lec of ALL_LECTURES) {
+    if (lec.date !== todayIST) continue;
+    const s = scoreLecture(lec, tokens, lecNum, detectedSubj);
+    if (s >= 4 && (!bestToday || s > bestToday.score)) {
+      bestToday = { lec, score: s };
+    }
+  }
+  if (bestToday) {
+    return {
+      kind: "today_scheduled",
+      lectureId: bestToday.lec.id,
+      slideLectureId: bestToday.lec.id,
+      subject: bestToday.lec.sub_subject,
+      chapter: bestToday.lec.chapter,
+      lectureNo: String(bestToday.lec.lecture_no),
+      isBacklog: Boolean(bestToday.lec.is_backlog),
+      progressPct,
+      currentSec,
+      durationSec,
+      completed,
+    };
+  }
+
+  // 2. Check all 324 backlog lectures across schedule
+  let bestBacklog: { lec: ScheduleLecture; score: number } | null = null;
+  for (const lec of ALL_LECTURES) {
+    if (!lec.is_backlog) continue;
+    const s = scoreLecture(lec, tokens, lecNum, detectedSubj);
+    if (s >= 5 && (!bestBacklog || s > bestBacklog.score)) {
+      bestBacklog = { lec, score: s };
+    }
+  }
+  if (bestBacklog) {
+    return {
+      kind: "backlog",
+      lectureId: bestBacklog.lec.id,
+      slideLectureId: `AUTOBK-${bestBacklog.lec.id}`,
+      subject: bestBacklog.lec.sub_subject,
+      chapter: `${bestBacklog.lec.chapter} (Backlog L${bestBacklog.lec.lecture_no})`,
+      lectureNo: String(bestBacklog.lec.lecture_no),
+      isBacklog: true,
+      progressPct,
+      currentSec,
+      durationSec,
+      completed,
+    };
+  }
+
+  // 3. Brand-new unscheduled lecture -> auto-create Today Slide
+  const cleanTitle = cleanDisplayChapter(session.title || "Live Lecture", session.folderPath);
+  const autoId = `AUTO-${stableHash(`${todayIST}:${cleanTitle.toLowerCase()}`)}`;
+  return {
+    kind: "new_slide",
+    lectureId: autoId,
+    slideLectureId: autoId,
+    subject: detectedSubj,
+    chapter: cleanTitle,
+    lectureNo: lecNum ? `L${lecNum}` : "LIVE",
+    isBacklog: false,
+    progressPct,
+    currentSec,
+    durationSec,
+    completed,
+  };
+}

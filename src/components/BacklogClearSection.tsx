@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { getSubjectTheme } from "@/components/SubjectArtwork";
+import type { RaptorLectureProgress } from "@/lib/raptorEngine";
 
 export type BacklogTier = "bridge" | "foundation" | "high_yield" | "core";
 
@@ -49,6 +50,7 @@ interface BacklogClearSectionProps {
   todayBacklog: BacklogLectureView[];
   overdueBacklog: BacklogLectureView[];
   allBacklog: BacklogLectureView[];
+  lectureProgress?: Record<string, RaptorLectureProgress>;
   revisionItems: RevisionItemView[];
   onToggleBacklog: (lecture: BacklogLectureView) => Promise<void>;
   onBulkCompleteChapter: (lectures: BacklogLectureView[], markDone: boolean) => Promise<void>;
@@ -117,6 +119,7 @@ export function BacklogClearSection({
   todayBacklog,
   overdueBacklog,
   allBacklog,
+  lectureProgress,
   revisionItems,
   onToggleBacklog,
   onBulkCompleteChapter,
@@ -692,6 +695,11 @@ export function BacklogClearSection({
                                   }`}
                                 >
                                   L{lec.lecture_no} · {lec.topic}
+                                  {lectureProgress?.[lec.id] && !lec.isCompleted && (
+                                    <span className="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#CC1D24]/10 text-[#CC1D24] font-mono text-[9.5px] font-bold">
+                                      ● {lectureProgress[lec.id].progressPct}% LIVE
+                                    </span>
+                                  )}
                                 </p>
                                 <p className="text-[10px] font-mono text-zinc-500 mt-0.5">
                                   Scheduled: {lec.date} ({lec.start_24}) · Orig:{" "}

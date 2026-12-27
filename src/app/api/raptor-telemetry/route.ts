@@ -8,8 +8,10 @@ import {
   timingSafeEqualStr,
   verifySessionToken,
 } from "@/lib/auth";
+import { matchActiveSessionToLecture, type IncomingActiveSession } from "@/lib/autoLectureMatch";
 import {
   parseRaptorDayState,
+  type RaptorLectureProgress,
   type RaptorActivityLogItem,
   type RaptorDayState,
   type RaptorGateRecord,
@@ -115,6 +117,7 @@ interface TelemetryPostBody {
   shortsBlocked?: number;
   source?: "extension" | "windows_agent" | "webapp";
   recentActivities?: RaptorActivityLogItem[];
+  activeSession?: IncomingActiveSession | null;
   gateResult?: {
     id?: string;
     chapter: string;
@@ -233,6 +236,7 @@ export async function POST(req: NextRequest) {
             ? Math.max(prev.telemetry.shortsBlocked, Math.round(body.shortsBlocked))
             : prev.telemetry.shortsBlocked,
         recentActivities: mergeActivities(prev.telemetry.recentActivities, body.recentActivities),
+        lectureProgress: { ...(prev.telemetry.lectureProgress || {}) },
         lastSyncedAt: nowISO,
         source:
           body.source === "windows_agent"
@@ -279,6 +283,100 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    let autoMatched: ReturnType<typeof matchActiveSessionToLecture> | null = null;
+    if (body.activeSession && typeof body.activeSession.title === "string" && body.activeSession.title.trim()) {
+      autoMatched = matchActiveSessionToLecture(body.activeSession, todayIST);
+      const prevProg = nextState.telemetry.lectureProgress?.[autoMatched.lectureId];
+      const mergedPct = Math.max(prevProg?.progressPct || 0, autoMatched.progressPct);
+      const isNowDone = Boolean(prevProg?.completed) || autoMatched.completed || mergedPct >= 90;
+
+      const progEntry: RaptorLectureProgress = {
+        lectureId: autoMatched.lectureId,
+        slideLectureId: autoMatched.slideLectureId,
+        title: autoMatched.chapter,
+        subject: autoMatched.subject,
+        mode: body.activeSession.mode === "offline" ? "offline" : "online",
+        progressPct: isNowDone ? 100 : mergedPct,
+        currentSec: autoMatched.currentSec,
+        durationSec: autoMatched.durationSec,
+        isBacklog: autoMatched.isBacklog,
+        completed: isNowDone,
+        updatedAt: nowISO,
+      };
+
+      if (!nextState.telemetry.lectureProgress) nextState.telemetry.lectureProgress = {};
+      nextState.telemetry.lectureProgress[autoMatched.lectureId] = progEntry;
+      if (autoMatched.slideLectureId !== autoMatched.lectureId) {
+        nextState.telemetry.lectureProgress[autoMatched.slideLectureId] = progEntry;
+      }
+
+      // Auto-sync slide & completion to user_class_overrides (Today-Only IST Lock already verified above)
+      const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+      const nowHHMM = istNow.toISOString().slice(11, 16);
+
+      if (autoMatched.kind === "today_scheduled") {
+        if (isNowDone) {
+          await supabase.from("user_class_overrides").upsert(
+            {
+              user_id: "mission100-owner",
+              lecture_id: autoMatched.lectureId,
+              schedule_date: todayIST,
+              is_completed: true,
+              is_custom_block: false,
+              updated_at: nowISO,
+            },
+            { onConflict: "user_id,lecture_id" }
+          );
+        }
+      } else if (autoMatched.kind === "backlog") {
+        // 1. Auto-create/update live Backlog Progress Slide on Today's Deck
+        await supabase.from("user_class_overrides").upsert(
+          {
+            user_id: "mission100-owner",
+            lecture_id: autoMatched.slideLectureId,
+            schedule_date: todayIST,
+            custom_start_24: nowHHMM,
+            is_completed: isNowDone,
+            is_custom_block: true,
+            custom_sub_subject: autoMatched.subject,
+            custom_chapter: autoMatched.chapter,
+            updated_at: nowISO,
+          },
+          { onConflict: "user_id,lecture_id" }
+        );
+        // 2. When backlog lecture finishes (>=90% or ended), auto-mark actual backlog chapter lecture DONE!
+        if (isNowDone) {
+          await supabase.from("user_class_overrides").upsert(
+            {
+              user_id: "mission100-owner",
+              lecture_id: autoMatched.lectureId,
+              schedule_date: todayIST,
+              is_completed: true,
+              is_custom_block: false,
+              updated_at: nowISO,
+            },
+            { onConflict: "user_id,lecture_id" }
+          );
+        }
+      } else if (autoMatched.kind === "new_slide") {
+        // Brand-new lecture -> auto-create Today Slide & mark done when finished
+        await supabase.from("user_class_overrides").upsert(
+          {
+            user_id: "mission100-owner",
+            lecture_id: autoMatched.slideLectureId,
+            schedule_date: todayIST,
+            custom_start_24: nowHHMM,
+            is_completed: isNowDone,
+            is_custom_block: true,
+            custom_sub_subject: autoMatched.subject,
+            custom_chapter: autoMatched.chapter,
+            updated_at: nowISO,
+          },
+          { onConflict: "user_id,lecture_id" }
+        );
+      }
+    }
+
     const { error } = await supabase.from("user_class_overrides").upsert(
       {
         user_id: "mission100-owner",
@@ -298,7 +396,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 400, headers });
     }
 
-    return NextResponse.json({ ok: true, date: todayIST, state: nextState }, { headers });
+    return NextResponse.json({ ok: true, date: todayIST, state: nextState, autoMatched }, { headers });
   } catch (err) {
     console.error("Raptor telemetry POST error:", err);
     return NextResponse.json({ error: "Server error saving telemetry" }, { status: 500, headers });

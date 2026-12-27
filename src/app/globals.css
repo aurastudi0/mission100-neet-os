@@ -456,47 +456,183 @@ html[data-theme="v15-light"] .aurora-card-2d:hover {
   border-color: rgba(74, 93, 35, 0.35) !important;
 }
 
-/* Crisp Editorial Contrast Bridge for Inherited Dark Utility Classes */
+/* ========================================================================== */
+/* v15.1 COMPLETE WCAG AA CONTRAST BRIDGE (Zero Invisible Text on Light/Dark) */
+/* ========================================================================== */
 html[data-theme="v15-light"] .text-white {
   color: #18181B;
 }
-html[data-theme="v15-light"] .bg-\[\#CC1D24\] .text-white,
-html[data-theme="v15-light"] .bg-\[\#4A5D23\] .text-white,
-html[data-theme="v15-light"] .bg-\[\#2C3618\] .text-white,
-html[data-theme="v15-light"] button.bg-\[\#CC1D24\],
-html[data-theme="v15-light"] button.bg-\[\#4A5D23\],
-html[data-theme="v15-light"] button.bg-\[\#2C3618\],
-html[data-theme="v15-light"] .v15-keep-white,
-html[data-theme="v15-light"] .v15-keep-white * {
-  color: #FFFFFF !important;
-}
 html[data-theme="v15-light"] .text-zinc-100,
-html[data-theme="v15-light"] .text-zinc-200 {
-  color: #18181B;
+html[data-theme="v15-light"] .text-zinc-200,
+html[data-theme="v15-light"] .text-slate-100,
+html[data-theme="v15-light"] .text-slate-200,
+html[data-theme="v15-light"] .text-white\/95,
+html[data-theme="v15-light"] .text-white\/90,
+html[data-theme="v15-light"] .text-white\/85,
+html[data-theme="v15-light"] .text-white\/80 {
+  color: #18181B !important;
 }
 html[data-theme="v15-light"] .text-zinc-300,
-html[data-theme="v15-light"] .text-zinc-400,
-html[data-theme="v15-light"] .text-white\/60,
-html[data-theme="v15-light"] .text-white\/50,
-html[data-theme="v15-light"] .text-white\/70 {
-  color: #5A5D54;
+html[data-theme="v15-light"] .text-slate-300,
+html[data-theme="v15-light"] .text-white\/75,
+html[data-theme="v15-light"] .text-white\/70,
+html[data-theme="v15-light"] .text-white\/65,
+html[data-theme="v15-light"] .text-white\/60 {
+  color: #3F3F46 !important;
 }
+html[data-theme="v15-light"] .text-zinc-400,
+html[data-theme="v15-light"] .text-zinc-500,
+html[data-theme="v15-light"] .text-slate-400,
+html[data-theme="v15-light"] .text-white\/55,
+html[data-theme="v15-light"] .text-white\/50,
+html[data-theme="v15-light"] .text-white\/45,
+html[data-theme="v15-light"] .text-white\/40,
+html[data-theme="v15-light"] .text-white\/35,
+html[data-theme="v15-light"] .text-white\/30,
+html[data-theme="v15-light"] .text-white\/25 {
+  color: #5A5D54 !important;
+}
+
+/* Deep Editorial Accent Shades on Light Cards (Fixes Pale Neon Invisible Text) */
+html[data-theme="v15-light"] .text-emerald-100,
+html[data-theme="v15-light"] .text-emerald-200,
+html[data-theme="v15-light"] .text-emerald-300,
+html[data-theme="v15-light"] .text-emerald-400 {
+  color: #166534 !important;
+}
+html[data-theme="v15-light"] .text-amber-100,
+html[data-theme="v15-light"] .text-amber-200,
+html[data-theme="v15-light"] .text-amber-300,
+html[data-theme="v15-light"] .text-amber-400 {
+  color: #92400E !important;
+}
+html[data-theme="v15-light"] .text-cyan-100,
+html[data-theme="v15-light"] .text-cyan-200,
+html[data-theme="v15-light"] .text-cyan-300,
+html[data-theme="v15-light"] .text-cyan-400 {
+  color: #0E7490 !important;
+}
+html[data-theme="v15-light"] .text-indigo-100,
+html[data-theme="v15-light"] .text-indigo-200,
+html[data-theme="v15-light"] .text-indigo-300,
+html[data-theme="v15-light"] .text-indigo-400 {
+  color: #3730A3 !important;
+}
+html[data-theme="v15-light"] .text-rose-100,
+html[data-theme="v15-light"] .text-rose-200,
+html[data-theme="v15-light"] .text-rose-300,
+html[data-theme="v15-light"] .text-rose-400 {
+  color: #B91C1C !important;
+}
+html[data-theme="v15-light"] .text-sky-100,
+html[data-theme="v15-light"] .text-sky-200,
+html[data-theme="v15-light"] .text-sky-300,
+html[data-theme="v15-light"] .text-sky-400 {
+  color: #0369A1 !important;
+}
+html[data-theme="v15-light"] .text-violet-100,
+html[data-theme="v15-light"] .text-violet-200,
+html[data-theme="v15-light"] .text-violet-300,
+html[data-theme="v15-light"] .text-purple-200,
+html[data-theme="v15-light"] .text-purple-300 {
+  color: #5B21B6 !important;
+}
+
+/* Warm Editorial Borders & Inner Wells */
+html[data-theme="v15-light"] .border-white\/\[0\.06\],
+html[data-theme="v15-light"] .border-white\/\[0\.07\],
 html[data-theme="v15-light"] .border-white\/\[0\.08\],
+html[data-theme="v15-light"] .border-white\/\[0\.09\],
 html[data-theme="v15-light"] .border-white\/\[0\.1\],
 html[data-theme="v15-light"] .border-white\/\[0\.12\],
 html[data-theme="v15-light"] .border-white\/\[0\.14\],
 html[data-theme="v15-light"] .border-white\/\[0\.15\],
-html[data-theme="v15-light"] .border-white\/\[0\.16\] {
-  border-color: #E6E4DC !important;
+html[data-theme="v15-light"] .border-white\/\[0\.16\],
+html[data-theme="v15-light"] .border-white\/20 {
+  border-color: #E2DFD5 !important;
 }
+html[data-theme="v15-light"] .bg-white\/\[0\.025\],
 html[data-theme="v15-light"] .bg-white\/\[0\.03\],
 html[data-theme="v15-light"] .bg-white\/\[0\.04\],
 html[data-theme="v15-light"] .bg-white\/\[0\.05\],
 html[data-theme="v15-light"] .bg-white\/\[0\.06\],
+html[data-theme="v15-light"] .bg-white\/\[0\.07\],
 html[data-theme="v15-light"] .bg-white\/\[0\.08\],
-html[data-theme="v15-light"] .bg-white\/\[0\.09\] {
+html[data-theme="v15-light"] .bg-white\/\[0\.09\],
+html[data-theme="v15-light"] .bg-white\/10 {
   background-color: #F2F1EC !important;
 }
+
+/* Convert Dark Inner Card Wells inside Light Cards (never touching full-screen backdrops) */
+html[data-theme="v15-light"] .aurora-glass .bg-black\/30,
+html[data-theme="v15-light"] .aurora-glass .bg-black\/35,
+html[data-theme="v15-light"] .aurora-glass .bg-black\/40,
+html[data-theme="v15-light"] .aurora-glass .bg-black\/50,
+html[data-theme="v15-light"] .aurora-glass .bg-black\/55,
+html[data-theme="v15-light"] .aurora-glass .bg-black\/60,
+html[data-theme="v15-light"] .aurora-phone-glass .bg-black\/30,
+html[data-theme="v15-light"] .aurora-phone-glass .bg-black\/40,
+html[data-theme="v15-light"] .aurora-phone-glass .bg-black\/50 {
+  background-color: #F4F2EC !important;
+  color: #18181B !important;
+}
+
+/* Protect Crisp WHITE Text on Genuine Dark / Saturated Buttons, Badges & Hero Banners */
+html[data-theme="v15-light"] .bg-\[\#CC1D24\],
+html[data-theme="v15-light"] .bg-\[\#D71921\],
+html[data-theme="v15-light"] .bg-\[\#FF453A\],
+html[data-theme="v15-light"] .bg-\[\#4A5D23\],
+html[data-theme="v15-light"] .bg-\[\#2C3618\],
+html[data-theme="v15-light"] .bg-zinc-900,
+html[data-theme="v15-light"] .bg-zinc-950,
+html[data-theme="v15-light"] .bg-zinc-800,
+html[data-theme="v15-light"] .bg-slate-900,
+html[data-theme="v15-light"] .bg-black,
+html[data-theme="v15-light"] .bg-emerald-600,
+html[data-theme="v15-light"] .bg-indigo-600,
+html[data-theme="v15-light"] .bg-rose-600,
+html[data-theme="v15-light"] .bg-sky-600,
+html[data-theme="v15-light"] .bg-amber-600,
+html[data-theme="v15-light"] .v15-keep-white {
+  color: #FFFFFF !important;
+}
+html[data-theme="v15-light"] .bg-\[\#CC1D24\] *,
+html[data-theme="v15-light"] .bg-\[\#D71921\] *,
+html[data-theme="v15-light"] .bg-\[\#FF453A\] *,
+html[data-theme="v15-light"] .bg-\[\#4A5D23\] *,
+html[data-theme="v15-light"] .bg-\[\#2C3618\] *,
+html[data-theme="v15-light"] .bg-zinc-900 *,
+html[data-theme="v15-light"] .bg-zinc-950 *,
+html[data-theme="v15-light"] .bg-zinc-800 *,
+html[data-theme="v15-light"] .bg-emerald-600 *,
+html[data-theme="v15-light"] .bg-indigo-600 *,
+html[data-theme="v15-light"] .bg-rose-600 *,
+html[data-theme="v15-light"] .bg-sky-600 *,
+html[data-theme="v15-light"] .v15-keep-white * {
+  color: #FFFFFF !important;
+}
+
+/* Primary Action Button on Light Cards (Previously bg-white text-zinc-950) */
+html[data-theme="v15-light"] button.bg-white.text-zinc-950 {
+  background-color: #2C3618 !important;
+  color: #FFFFFF !important;
+  border: 1px solid #2C3618 !important;
+}
+html[data-theme="v15-light"] button.bg-white.text-zinc-950 * {
+  color: #FFFFFF !important;
+}
+
+/* Inputs & Textareas always crisp dark ink on white */
+html[data-theme="v15-light"] input,
+html[data-theme="v15-light"] textarea,
+html[data-theme="v15-light"] select {
+  color: #18181B !important;
+}
+html[data-theme="v15-light"] input::placeholder,
+html[data-theme="v15-light"] textarea::placeholder {
+  color: #71746A !important;
+}
+
 html[data-theme="v15-light"] .ruled-diary-paper {
   background-image: repeating-linear-gradient(
     to bottom,

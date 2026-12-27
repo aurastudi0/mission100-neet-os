@@ -42,6 +42,20 @@ export interface RaptorActivityLogItem {
   updatedAt: string;
 }
 
+export interface RaptorLectureProgress {
+  lectureId: string;
+  slideLectureId: string;
+  title: string;
+  subject: string;
+  mode: "online" | "offline";
+  progressPct: number;
+  currentSec: number;
+  durationSec: number;
+  isBacklog: boolean;
+  completed: boolean;
+  updatedAt: string;
+}
+
 export interface RaptorTelemetrySnapshot {
   activeChapter: string | null;
   activeVideoTitle: string | null;
@@ -51,6 +65,7 @@ export interface RaptorTelemetrySnapshot {
   driftMinutes: number;
   shortsBlocked: number;
   recentActivities: RaptorActivityLogItem[];
+  lectureProgress?: Record<string, RaptorLectureProgress>;
   lastSyncedAt: string | null;
   source: "extension" | "windows_agent" | "webapp";
 }
@@ -104,6 +119,7 @@ export const EMPTY_RAPTOR_DAY_STATE: RaptorDayState = {
     driftMinutes: 0,
     shortsBlocked: 0,
     recentActivities: [],
+    lectureProgress: {},
     lastSyncedAt: null,
     source: "webapp",
   },
@@ -200,6 +216,13 @@ export function parseRaptorDayState(raw: string | null | undefined): RaptorDaySt
             ? Math.max(0, Math.round(telemetryRaw.shortsBlocked))
             : 0,
         recentActivities: sanitizeActivityList(telemetryRaw?.recentActivities),
+        lectureProgress:
+          telemetryRaw &&
+          telemetryRaw.lectureProgress &&
+          typeof telemetryRaw.lectureProgress === "object" &&
+          !Array.isArray(telemetryRaw.lectureProgress)
+            ? (telemetryRaw.lectureProgress as Record<string, RaptorLectureProgress>)
+            : {},
         lastSyncedAt:
           telemetryRaw && typeof telemetryRaw.lastSyncedAt === "string" ? telemetryRaw.lastSyncedAt : null,
         source,

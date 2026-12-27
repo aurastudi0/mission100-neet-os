@@ -1987,6 +1987,32 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                         </div>
                       </div>
 
+                      {(() => {
+                        const lp = selectedDayRaptorState.telemetry.lectureProgress?.[lec.id];
+                        if (!lp) return null;
+                        const pct = lec.isCompleted ? 100 : Math.min(100, Math.max(2, lp.progressPct));
+                        const minsNow = Math.round((lp.currentSec || 0) / 60);
+                        const minsTot = Math.round((lp.durationSec || 0) / 60);
+                        return (
+                          <div className="rounded-xl bg-[#EEF1E6] border border-[#D8DEC8] px-3 py-2 space-y-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-mono font-bold">
+                              <span className="text-[#2C3618] uppercase">
+                                {lp.mode === "offline" ? "OFFLINE AUTO" : "ONLINE AUTO"} · {pct}%
+                              </span>
+                              <span className="text-[#4A5D23]">
+                                {minsTot > 0 ? `${minsNow}m / ${minsTot}m` : lec.isCompleted ? "AUTO DONE ✓" : "LIVE"}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-[#DCE2CE] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${lec.isCompleted ? "bg-[#4A5D23]" : "bg-[#CC1D24]"}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <div className="flex items-center gap-2">
                         {!isLocked && (
                           <label className="inline-flex items-center justify-center gap-1.5 px-4 py-4 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/20 text-white font-mono text-xs font-bold cursor-pointer shrink-0 transition active:scale-95">
@@ -2137,6 +2163,31 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                             ? "✓ Completed & synced · Ready for R0 Night Recall"
                             : "Watch at 1.5x · Keep 2:00 PM window protected for Test"}
                         </p>
+                        {(() => {
+                          const lp = selectedDayRaptorState.telemetry.lectureProgress?.[lec.id];
+                          if (!lp) return null;
+                          const pct = lec.isCompleted ? 100 : Math.min(100, Math.max(2, lp.progressPct));
+                          const minsNow = Math.round((lp.currentSec || 0) / 60);
+                          const minsTot = Math.round((lp.durationSec || 0) / 60);
+                          return (
+                            <div className="pt-1.5 space-y-1">
+                              <div className="flex items-center justify-between text-[10px] font-mono font-bold">
+                                <span className="text-[#2C3618] uppercase">
+                                  ● {lp.mode === "offline" ? "OFFLINE" : "ONLINE"} PROGRESS · {pct}%
+                                </span>
+                                <span className="text-[#4A5D23]">
+                                  {minsTot > 0 ? `${minsNow}m / ${minsTot}m` : lec.isCompleted ? "AUTO COMPLETED ✓" : "TRACKING"}
+                                </span>
+                              </div>
+                              <div className="h-1.5 w-full rounded-full bg-[#E6E4DC] overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full transition-all duration-500 ${lec.isCompleted ? "bg-[#4A5D23]" : "bg-[#CC1D24]"}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       <div className="space-y-3 pt-4 border-t border-white/[0.07]">
@@ -2663,6 +2714,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         todayBacklog={selectedDayBacklog}
         overdueBacklog={overdueBacklog}
         allBacklog={allBacklogLectures}
+                    lectureProgress={selectedDayRaptorState.telemetry.lectureProgress}
         revisionItems={revisionItems}
         testSyllabusChapters={testSyllabusChapters}
         savedTestScore={savedMiniTestScore}
