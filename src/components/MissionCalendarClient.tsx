@@ -23,6 +23,7 @@ import {
   Pause,
   Play,
   Plus,
+  QrCode,
   RefreshCw,
   Upload,
   X,
@@ -51,7 +52,6 @@ import { InstallAppButton } from "@/components/InstallAppButton";
 import { ConfessionModal } from "@/components/ConfessionModal";
 import { QuickCheckInModal } from "@/components/QuickCheckInModal";
 import { MaaDurgaWatermark, TrishulBrandLogo } from "@/components/MaaDurgaWatermark";
-import { VisionBoardCard } from "@/components/VisionBoardCard";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
@@ -271,6 +271,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [expandedSlideId, setExpandedSlideId] = useState<string | null>(null);
   const [showSyncDetails, setShowSyncDetails] = useState(false);
   const [deletingSlideId, setDeletingSlideId] = useState<string | null>(null);
+  const [qrModal, setQrModal] = useState<{
+    open: boolean;
+    loading: boolean;
+    lectureTitle: string;
+    qrImageUrl: string;
+    captureUrl: string;
+    error: string;
+    initialProofCount: number;
+    received: boolean;
+  } | null>(null);
 
   // Add custom class form (Today only)
   const [showAddForm, setShowAddForm] = useState(false);
@@ -874,6 +884,84 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     }
   }
 
+  const openQrProofModal = useCallback(
+    async (lec: { sub_subject: string; chapter: string }) => {
+      if (isLocked) {
+        notify("Strict Today-Only IST Lock: আজকের তারিখের জন্যই QR Proof চালু হবে");
+        return;
+      }
+      const caption = `${lec.sub_subject} · ${lec.chapter}`.slice(0, 140);
+      setQrModal({
+        open: true,
+        loading: true,
+        lectureTitle: caption,
+        qrImageUrl: "",
+        captureUrl: "",
+        error: "",
+        initialProofCount: selectedDayProofs.length,
+        received: false,
+      });
+      try {
+        const res = await fetch("/api/proof-capture/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            dateISO: selectedDate,
+            caption,
+            category: "Study",
+          }),
+        });
+        const json = (await res.json()) as {
+          ok?: boolean;
+          qrImageUrl?: string;
+          captureUrl?: string;
+          error?: string;
+        };
+        if (!res.ok || !json.ok || !json.qrImageUrl) {
+          setQrModal((prev) =>
+            prev
+              ? { ...prev, loading: false, error: json.error || "Could not create QR code" }
+              : null
+          );
+          return;
+        }
+        setQrModal((prev) =>
+          prev
+            ? {
+                ...prev,
+                loading: false,
+                qrImageUrl: json.qrImageUrl || "",
+                captureUrl: json.captureUrl || "",
+              }
+            : null
+        );
+      } catch {
+        setQrModal((prev) =>
+          prev ? { ...prev, loading: false, error: "Network error generating QR code" } : null
+        );
+      }
+    },
+    [isLocked, notify, selectedDate, selectedDayProofs.length]
+  );
+
+  // Poll server every 3s while QR Proof Modal is open so phone upload auto-syncs into Daily Proofs
+  useEffect(() => {
+    if (!qrModal?.open || qrModal.received) return;
+    const id = window.setInterval(() => {
+      void refreshNow();
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [qrModal?.open, qrModal?.received, refreshNow]);
+
+  // Auto-detect when phone proof arrives
+  useEffect(() => {
+    if (!qrModal?.open || qrModal.received) return;
+    if (selectedDayProofs.length > qrModal.initialProofCount) {
+      setQrModal((prev) => (prev ? { ...prev, received: true } : null));
+      notify("Live Phone Proof Received ✓ Daily Proofs updated!");
+    }
+  }, [qrModal?.open, qrModal?.received, qrModal?.initialProofCount, selectedDayProofs.length, notify]);
+
   // Auto-Slide Timer (10s default ON, pauses on hover/edit/modal)
   const isAutoSlideRunning =
     autoSlideEnabled &&
@@ -1087,9 +1175,9 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       customChapter: lecture.isCustom ? lecture.chapter : null,
     });
     if (res.ok) {
-      notify(nextDone ? "✓ Done & Synced" : "Marked Pending");
-      if (nextDone && daySlides.length > 1) {
-        setTimeout(() => stepSlide(1), 420);
+      notify(nextDone ? "✓ Target Done! Scan QR with phone to capture live proof" : "Marked Pending");
+      if (nextDone) {
+        void openQrProofModal(lecture);
       }
     } else {
       notify(`Sync failed: ${res.error || "Error"}`);
@@ -2471,6 +2559,18 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                                   {!isLocked && (
                                     <button
                                       type="button"
+                                      onClick={() => void openQrProofModal(lec)}
+                                      title="Scan QR with phone to capture live photo proof"
+                                      className="px-3.5 py-2 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CE] border border-[#D4DFBE] text-[#2C3618] text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition"
+                                    >
+                                      <QrCode className="w-3.5 h-3.5 text-[#4A5D23]" />
+                                      <span>QR Proof</span>
+                                    </button>
+                                  )}
+
+                                  {!isLocked && (
+                                    <button
+                                      type="button"
                                       disabled={deletingSlideId === lec.id}
                                       onClick={() => void handleDeleteCustomSlide(lec)}
                                       title={lec.isCustom ? "Delete this custom slide" : "Remove this scheduled slide from Today's deck"}
@@ -2681,10 +2781,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
               {/* BOTTOM 2-COLUMN SPLIT (Exact User Layout v2!) */}
               <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 max-w-5xl items-start">
-                {/* Bottom-Left (5 Cols): Vision Board + Daily Discipline Proofs */}
+                {/* Bottom-Left (5 Cols): Daily Discipline Proofs */}
                 <div className="lg:col-span-5 space-y-5">
-                  <VisionBoardCard />
-
                   <div className="rounded-2xl bg-white/95 backdrop-blur-[2px] border border-[#E6E4DC] p-4 shadow-sm">
                     <FitnessAndStudyProofs
                       selectedDate={selectedDate}
@@ -3439,6 +3537,106 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
       />
 
             {/* INTERACTIVE SLIDING PROOF PHOTO GALLERY */}
+      {qrModal?.open && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setQrModal(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-3xl bg-white border border-[#E6E4DC] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#2C3618] text-white flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wider font-bold text-[#C5DF8C]">
+                  Target Completed · Phone Proof QR
+                </p>
+                <h3 className="text-sm font-bold truncate mt-0.5">{qrModal.lectureTitle}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQrModal(null)}
+                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center shrink-0 transition"
+                aria-label="Close QR Modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 text-center space-y-4">
+              {qrModal.received ? (
+                <div className="py-4 space-y-3">
+                  <div className="w-12 h-12 rounded-full bg-[#EEF1E6] text-[#4A5D23] flex items-center justify-center mx-auto">
+                    <CheckCircle2 className="w-7 h-7" />
+                  </div>
+                  <p className="text-base font-bold text-[#2C3618]">
+                    Live Proof Uploaded ✓
+                  </p>
+                  <p className="text-xs text-[#5A5D54]">
+                    Photo automatically saved to Today&apos;s Daily Proofs.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQrModal(null);
+                      if (daySlides.length > 1) stepSlide(1);
+                    }}
+                    className="w-full py-2.5 rounded-full bg-[#4A5D23] hover:bg-[#3B4B1B] text-white text-xs font-bold transition"
+                  >
+                    Done · Next Slide →
+                  </button>
+                </div>
+              ) : qrModal.loading ? (
+                <div className="py-10 text-xs text-[#5A5D54]">Generating secure QR code...</div>
+              ) : qrModal.error ? (
+                <div className="rounded-2xl bg-[#FDF2F2] border border-[#F5C6C8] p-3 text-xs text-[#CC1D24]">
+                  {qrModal.error}
+                </div>
+              ) : (
+                <>
+                  <div className="mx-auto w-56 h-56 rounded-2xl border-2 border-[#E6E4DC] bg-white p-2 flex items-center justify-center shadow-inner">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={qrModal.qrImageUrl}
+                      alt="Scan with phone to capture live study proof"
+                      className="w-full h-full object-contain rounded-xl"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-[#18181B]">
+                      Scan with your phone camera to snap live proof
+                    </p>
+                    <p className="text-[11px] text-[#5A5D54]">
+                      Photo auto-uploads to Daily Proofs · Listening live...
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void refreshNow()}
+                      className="px-3.5 py-2 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CE] text-[#2C3618] text-xs font-semibold flex items-center gap-1.5 transition"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Check Now</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQrModal(null);
+                        if (daySlides.length > 1) stepSlide(1);
+                      }}
+                      className="px-3.5 py-2 rounded-full bg-[#F2F1EC] hover:bg-[#E6E4DC] text-[#5A5D54] text-xs font-semibold transition"
+                    >
+                      Skip / Next Slide
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <ProofGalleryModal
         open={galleryOpen}
         onClose={() => setGalleryOpen(false)}
