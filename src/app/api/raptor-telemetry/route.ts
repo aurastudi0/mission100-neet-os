@@ -144,12 +144,14 @@ function mergeActivities(
   if (!Array.isArray(incoming) || incoming.length === 0) return prevList;
   const map = new Map<string, RaptorActivityLogItem>();
   for (const item of prevList) {
+    if (isNonStudyOrSongSession(item.title)) continue;
     map.set(`${item.mode}:${item.app}:${item.title}`.toLowerCase(), item);
   }
   for (const raw of incoming) {
     if (!raw || typeof raw !== "object") continue;
     const app = String(raw.app || "Study App").trim().slice(0, 60);
     const title = String(raw.title || app).trim().slice(0, 120);
+    if (isNonStudyOrSongSession(title)) continue;
     const mode: RaptorActivityLogItem["mode"] =
       raw.mode === "offline" || raw.mode === "drift" ? raw.mode : "online";
     const mins = Math.max(0, Math.round(Number(raw.minutes) || 0));

@@ -38,6 +38,7 @@ import {
   Search,
   Target,
   Timer,
+  Trash2,
   UserCheck,
 } from "lucide-react";
 import { useAutoViewport } from "@/hooks/useAutoViewport";
@@ -110,7 +111,7 @@ interface Props {
   initialTodayIST: string;
 }
 
-const AUTO_SLIDE_MS = 6000;
+const AUTO_SLIDE_MS = 10_000;
 const QUICK_CHECKIN_DELAY_MS = 30_000;
 const QUICK_CHECKIN_REPEAT_MS = 2 * 60 * 60 * 1000;
 const QUICK_CHECKIN_STORAGE_KEY = "mission100_checkin_last_shown_v135";
@@ -262,13 +263,14 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
 
   // Card Deck & Auto-Slide State (defaults to OFF for distraction-free study focus)
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
-  const [autoSlideEnabled, setAutoSlideEnabled] = useState(false);
+  const [autoSlideEnabled, setAutoSlideEnabled] = useState(true);
   const [hoverPaused, setHoverPaused] = useState(false);
   const [editingPaused, setEditingPaused] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [slideTickKey, setSlideTickKey] = useState(0);
   const [expandedSlideId, setExpandedSlideId] = useState<string | null>(null);
   const [showSyncDetails, setShowSyncDetails] = useState(false);
+  const [deletingSlideId, setDeletingSlideId] = useState<string | null>(null);
 
   // Add custom class form (Today only)
   const [showAddForm, setShowAddForm] = useState(false);
@@ -842,7 +844,35 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
     [daySlides.length]
   );
 
-  // Auto-Slide Timer (only when user explicitly enables AUTO)
+  async function handleDeleteCustomSlide(lec: LectureItem) {
+    if (isLocked) {
+      notify("Strict Today-Only IST Lock: আজকের তারিখের স্লাইডই ডিলিট করা যাবে");
+      return;
+    }
+    if (!lec.isCustom) return;
+    setDeletingSlideId(lec.id);
+    try {
+      const qs = new URLSearchParams({
+        lectureId: lec.id,
+        scheduleDate: selectedDate,
+      });
+      const res = await fetch(`/api/schedule?${qs.toString()}`, { method: "DELETE" });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        notify(data.error || "Slide delete failed");
+        return;
+      }
+      setActiveSlideIdx(0);
+      await refreshNow();
+      notify(`Slide deleted ✓`);
+    } catch {
+      notify("Network error while deleting slide");
+    } finally {
+      setDeletingSlideId(null);
+    }
+  }
+
+  // Auto-Slide Timer (10s default ON, pauses on hover/edit/modal)
   const isAutoSlideRunning =
     autoSlideEnabled &&
     !hoverPaused &&
@@ -2435,13 +2465,28 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                                       className="hidden"
                                     />
                                   </label>
+
+                                  {lec.isCustom && !isLocked && (
+                                    <button
+                                      type="button"
+                                      disabled={deletingSlideId === lec.id}
+                                      onClick={() => void handleDeleteCustomSlide(lec)}
+                                      title="Delete this custom slide"
+                                      className="px-3.5 py-2 rounded-full bg-[#FDF2F2] hover:bg-[#FCE4E4] border border-[#F5C6C8] text-[#CC1D24] text-xs font-semibold flex items-center gap-1.5 active:scale-95 disabled:opacity-50 transition"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>
+                                        {deletingSlideId === lec.id ? "Deleting..." : "Delete Slide"}
+                                      </span>
+                                    </button>
+                                  )}
                                 </div>
 
                                 {/* Deck Stepper Controls */}
                                 <div className="flex items-center justify-between gap-2 text-xs text-[#5A5D54]">
                                   <span className="font-semibold text-[#2C3618]">
-                                    Card {safeDeckIdx + 1} of {filteredDeckSlides.length} · Click
-                                    peeking card or arrows
+                                    Card {safeDeckIdx + 1} of {filteredDeckSlides.length} ·{" "}
+                                    {autoSlideEnabled ? "Auto-Slide 10s ON" : "Auto-Slide Paused"}
                                   </span>
                                   <div className="flex items-center gap-1.5">
                                     <button

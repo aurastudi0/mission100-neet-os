@@ -181,3 +181,64 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Server error updating schedule" }, { status: 500, headers: NO_STORE_HEADERS });
   }
 }
+
+export async function DELETE(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const userId = searchParams.get("userId") || "mission100-owner";
+    const lectureId = (searchParams.get("lectureId") || "").trim();
+    const scheduleDate = (searchParams.get("scheduleDate") || "").trim();
+
+    if (!lectureId || !scheduleDate) {
+      return NextResponse.json(
+        { error: "Missing lectureId or scheduleDate" },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    // Never allow deleting protected Question Bank, Timeline, or RAPTOR rows
+    if (
+      lectureId.startsWith("QBANK-") ||
+      lectureId.startsWith("TIMELINE-") ||
+      lectureId.startsWith("RAPTOR")
+    ) {
+      return NextResponse.json(
+        { error: "Protected system row cannot be deleted here" },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const lockReason = getDateLockReasonIST(scheduleDate);
+    if (lockReason === "past") {
+      return NextResponse.json(
+        { error: "DATE_CLOSED_PAST: Past dates are permanently locked." },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (lockReason === "future") {
+      return NextResponse.json(
+        { error: "DATE_LOCKED_FUTURE: Future dates cannot be edited before they arrive." },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const supabase = getAdminSupabase();
+    const { error } = await supabase
+      .from("user_class_overrides")
+      .delete()
+      .eq("user_id", userId)
+      .eq("lecture_id", lectureId)
+      .eq("is_custom_block", true);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 400, headers: NO_STORE_HEADERS });
+    }
+    return NextResponse.json({ ok: true, deletedLectureId: lectureId }, { headers: NO_STORE_HEADERS });
+  } catch (err) {
+    console.error("Schedule DELETE error:", err);
+    return NextResponse.json(
+      { error: "Server error deleting slide" },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}
