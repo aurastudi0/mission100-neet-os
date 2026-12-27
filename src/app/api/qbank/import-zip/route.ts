@@ -6,6 +6,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 import { extractZipEntries, type ExtractedZipEntry } from "@/lib/zipExtract";
 import {
   createQuestionId,
+  deduplicateQuestions,
   makeChapterBankId,
   parseChapterBank,
   type BankQuestion,
@@ -65,10 +66,6 @@ function guessImageMime(filename: string): string | null {
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
   if (lower.endsWith(".webp")) return "image/webp";
   return null;
-}
-
-function normalizePromptKey(prompt: string): string {
-  return prompt.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 140);
 }
 
 function toDifficulty(val: unknown): QuestionDifficulty {
@@ -352,21 +349,18 @@ export async function POST(req: NextRequest) {
 
     const existingBank = parseChapterBank(existingRow?.custom_chapter);
     const existingQuestions = existingBank?.questions ?? [];
-    const seenPrompts = new Set(existingQuestions.map((x) => normalizePromptKey(x.prompt)));
-
-    const freshOnly = importedQuestions.filter((q) => {
-      const k = normalizePromptKey(q.prompt);
-      if (seenPrompts.has(k)) return false;
-      seenPrompts.add(k);
-      return true;
-    });
+    const { unique: dedupedQuestions, removedCount } = deduplicateQuestions(
+      importedQuestions,
+      existingQuestions
+    );
+    const addedCount = Math.max(0, dedupedQuestions.length - existingQuestions.length);
 
     const mergedBank: ChapterQuestionBankPayload = {
       version: 1,
       bankId,
       subject,
       chapter,
-      questions: [...freshOnly, ...existingQuestions],
+      questions: dedupedQuestions,
       updatedAt: now,
     };
 
@@ -397,8 +391,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       bank: mergedBank,
-      addedCount: freshOnly.length,
-      duplicateSkipped: importedQuestions.length - freshOnly.length,
+      addedCount,
+      duplicateSkipped: removedCount,
       uploadedImagesCount,
       subtopics,
     });

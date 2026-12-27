@@ -9,6 +9,8 @@
   let activeMarkers = [];
   let activeBank = null;
   let triggeredKeys = new Set();
+  let askedQuestionIds = new Set();
+  let lastGateClosedAt = 0;
   let gateOpen = false;
 
   function stableHash(str) {
@@ -96,6 +98,8 @@
 
   function showQuizGateOverlay(subtopic, questions, videoEl) {
     if (gateOpen || !questions || questions.length === 0) return;
+    const stale = document.getElementById("mission100-quiz-gate-overlay");
+    if (stale) stale.remove();
     gateOpen = true;
     if (videoEl && !videoEl.paused) videoEl.pause();
 
@@ -125,11 +129,14 @@
       width: "100%",
       padding: "22px",
       boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
+      maxHeight: "88vh",
+      overflowY: "auto",
     });
 
     function closeGate() {
       host.remove();
       gateOpen = false;
+      lastGateClosedAt = Date.now();
       if (videoEl) void videoEl.play();
     }
 
@@ -208,6 +215,7 @@
     if (!meta) return;
     currentTimelineId = meta.timelineId;
     triggeredKeys = new Set();
+    askedQuestionIds = new Set();
 
     // 1. Check Study vs Song classification via background.js
     const cls = await chrome.runtime.sendMessage({
@@ -273,17 +281,30 @@
 
     const vid = document.querySelector("video");
     if (!vid || vid.paused || gateOpen || !activeBank || activeMarkers.length === 0) return;
+    if (Date.now() - lastGateClosedAt < 20000) return;
 
     const now = Math.floor(vid.currentTime);
     for (const m of activeMarkers) {
       const key = `${currentTimelineId}:${m.timeSec}:${m.subtopic}`;
       if (!triggeredKeys.has(key) && now >= m.timeSec && now <= m.timeSec + 3) {
         triggeredKeys.add(key);
-        const subQs = (activeBank.questions || [])
-          .filter((q) => (q.subtopic || "").toLowerCase().includes((m.subtopic || "").toLowerCase()) || (m.subtopic || "").toLowerCase().includes((q.subtopic || "").toLowerCase()))
+        const allFresh = (activeBank.questions || []).filter((q) => !askedQuestionIds.has(q.id));
+        const subQs = allFresh
+          .filter((q) => (q.subtopic || "").toLowerCase() === (m.subtopic || "").toLowerCase())
           .slice(0, 10);
-        const pool = subQs.length > 0 ? subQs : (activeBank.questions || []).slice(0, 5);
+        const fuzzyQs =
+          subQs.length > 0
+            ? subQs
+            : allFresh
+                .filter(
+                  (q) =>
+                    (q.subtopic || "").toLowerCase().includes((m.subtopic || "").toLowerCase()) ||
+                    (m.subtopic || "").toLowerCase().includes((q.subtopic || "").toLowerCase())
+                )
+                .slice(0, 10);
+        const pool = fuzzyQs.length > 0 ? fuzzyQs : allFresh.slice(0, 5);
         if (pool.length > 0) {
+          pool.forEach((q) => askedQuestionIds.add(q.id));
           showQuizGateOverlay(m.subtopic, pool, vid);
         }
         break;

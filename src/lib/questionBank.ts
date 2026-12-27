@@ -653,3 +653,128 @@ export function buildMasterAiZipBuilderPrompt(subject: string, chapter: string):
     `Verify the ZIP contains both questions.json and every referenced file in images/, then provide the direct download link for the ZIP file.`,
   ].join("\n");
 }
+
+export function canonicalQuestionKey(prompt: string): string {
+  return prompt
+    .toLowerCase()
+    .replace(/^(?:q\.?\s*\d+|\(\d+\)|\d+[\)\.\:\-])\s*/i, "")
+    .replace(/[^a-z0-9\u0980-\u09ff]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenizeSignificant(norm: string): Set<string> {
+  return new Set(norm.split(" ").filter((w) => w.length >= 3));
+}
+
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let inter = 0;
+  for (const tok of a) {
+    if (b.has(tok)) inter += 1;
+  }
+  const union = a.size + b.size - inter;
+  return union === 0 ? 0 : inter / union;
+}
+
+/**
+ * 2-Stage Anti-Overlap Question Deduplicator:
+ * - Stage A: Exact canonical fingerprint (ignores Q.12 numbering, punctuation, extra spaces)
+ * - Stage B: High Jaccard similarity (>= 0.82) + matching correctIndex (catches OCR/DPP near-duplicates)
+ * Keeps the richer version (prefers questions that have a diagram imageKey or longer explanation).
+ */
+export function deduplicateQuestions(
+  incoming: BankQuestion[],
+  existing: BankQuestion[] = []
+): { unique: BankQuestion[]; removedCount: number } {
+  const kept: BankQuestion[] = [];
+  const keptKeys: string[] = [];
+  const keptTokens: Set<string>[] = [];
+
+  const tryInsert = (q: BankQuestion): boolean => {
+    const key = canonicalQuestionKey(q.prompt);
+    if (!key) return false;
+    const tokens = tokenizeSignificant(key);
+
+    for (let i = 0; i < kept.length; i += 1) {
+      const exactMatch = keptKeys[i] === key;
+      const nearMatch =
+        !exactMatch &&
+        kept[i].correctIndex === q.correctIndex &&
+        tokens.size >= 5 &&
+        keptTokens[i].size >= 5 &&
+        jaccardSimilarity(tokens, keptTokens[i]) >= 0.82;
+
+      if (exactMatch || nearMatch) {
+        // Prefer keeping whichever copy has an attached diagram image or richer explanation
+        const existingScore =
+          (kept[i].imageKey ? 4 : 0) +
+          (kept[i].explanation.length > 15 ? 2 : 0) +
+          (kept[i].isImportant ? 2 : 0) +
+          kept[i].solvedCount +
+          kept[i].wrongCount;
+        const incomingScore =
+          (q.imageKey ? 4 : 0) +
+          (q.explanation.length > 15 ? 2 : 0) +
+          (q.isImportant ? 2 : 0) +
+          q.solvedCount +
+          q.wrongCount;
+
+        if (incomingScore > existingScore) {
+          kept[i] = {
+            ...q,
+            isImportant: kept[i].isImportant || q.isImportant,
+            wrongCount: Math.max(kept[i].wrongCount, q.wrongCount),
+            solvedCount: Math.max(kept[i].solvedCount, q.solvedCount),
+          };
+          keptKeys[i] = key;
+          keptTokens[i] = tokens;
+        }
+        return false;
+      }
+    }
+
+    kept.push(q);
+    keptKeys.push(key);
+    keptTokens.push(tokens);
+    return true;
+  };
+
+  let removedCount = 0;
+  for (const q of existing) {
+    if (!tryInsert(q)) removedCount += 1;
+  }
+  for (const q of incoming) {
+    if (!tryInsert(q)) removedCount += 1;
+  }
+
+  return { unique: kept, removedCount };
+}
+
+/**
+ * Prevents timeline checkpoints from overlapping or firing back-to-back
+ * by enforcing a minimum gap (default 45s) between consecutive markers.
+ */
+export function enforceNonOverlappingMarkers(
+  markers: TimelineMarker[],
+  minGapSec = 45
+): TimelineMarker[] {
+  const sorted = [...markers].sort((a, b) => a.timeSec - b.timeSec);
+  const out: TimelineMarker[] = [];
+  for (const m of sorted) {
+    const prev = out[out.length - 1];
+    if (!prev) {
+      out.push(m);
+      continue;
+    }
+    if (m.subtopic.trim().toLowerCase() === prev.subtopic.trim().toLowerCase()) {
+      continue;
+    }
+    if (m.timeSec - prev.timeSec < minGapSec) {
+      out.push({ ...m, timeSec: prev.timeSec + minGapSec });
+    } else {
+      out.push(m);
+    }
+  }
+  return out;
+}

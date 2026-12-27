@@ -19,6 +19,7 @@ import {
 import {
   createMarkerId,
   DIFFICULTY_META,
+  enforceNonOverlappingMarkers,
   extractYouTubeVideoId,
   makePermanentVideoTimelineId,
   formatSecToMMSS,
@@ -158,6 +159,8 @@ export function StudyPlayerStudio({
     "auto_split"
   );
   const [triggeredMarkerIds, setTriggeredMarkerIds] = useState<string[]>([]);
+  const [askedQuestionIds, setAskedQuestionIds] = useState<string[]>([]);
+  const lastGateClosedAtRef = useRef<number>(0);
 
   // Active Auto-Pause Quiz Gate State
   const [activeGateSubtopic, setActiveGateSubtopic] = useState<string | null>(null);
@@ -181,7 +184,7 @@ export function StudyPlayerStudio({
   // Layer 3: Automatic Equal-Split Checkpoints across Question Bank Sub-Topics (Zero Button!)
   const effectiveMarkers = useMemo<TimelineMarker[]>(() => {
     if (savedTimeline && savedTimeline.markers.length > 0) {
-      return savedTimeline.markers;
+      return enforceNonOverlappingMarkers(savedTimeline.markers, 45);
     }
     if (durationSec <= 60 || bankSubtopics.length === 0) return [];
     const n = bankSubtopics.length;
@@ -217,9 +220,18 @@ export function StudyPlayerStudio({
   const openQuizGateForSubtopic = useCallback(
     (subtopic: string) => {
       if (!activeBank) return;
-      const matching = activeBank.questions.filter(
-        (q) => q.subtopic.trim().toLowerCase() === subtopic.trim().toLowerCase()
+      const askedSet = new Set(askedQuestionIds);
+      const exactSub = activeBank.questions.filter(
+        (q) =>
+          q.subtopic.trim().toLowerCase() === subtopic.trim().toLowerCase() &&
+          !askedSet.has(q.id)
       );
+      const matching =
+        exactSub.length > 0
+          ? exactSub
+          : activeBank.questions.filter(
+              (q) => q.subtopic.trim().toLowerCase() === subtopic.trim().toLowerCase()
+            );
       if (matching.length === 0) return;
 
       let picked: BankQuestion[];
@@ -241,6 +253,7 @@ export function StudyPlayerStudio({
       if (videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
       }
+      setAskedQuestionIds((prev) => Array.from(new Set([...prev, ...picked.map((q) => q.id)])));
       setActiveGateSubtopic(subtopic);
       setActiveGateQuestions(picked);
       setGateIndex(0);
@@ -423,6 +436,7 @@ export function StudyPlayerStudio({
     setCurrentSec(now);
 
     if (activeGateSubtopic || effectiveMarkers.length === 0) return;
+    if (Date.now() - lastGateClosedAtRef.current < 20_000) return;
     for (const marker of effectiveMarkers) {
       if (
         !triggeredMarkerIds.includes(marker.id) &&
@@ -522,6 +536,7 @@ export function StudyPlayerStudio({
   }
 
   function handleResumeFromGate() {
+    lastGateClosedAtRef.current = Date.now();
     setActiveGateSubtopic(null);
     setActiveGateQuestions([]);
     if (videoRef.current) {
@@ -765,10 +780,14 @@ export function StudyPlayerStudio({
           </div>
         )}
 
-        {/* AUTO-PAUSE IN-CLASS QUIZ GATE OVERLAY */}
+        {/* AUTO-PAUSE IN-CLASS QUIZ GATE MODAL (Zero-Overlap Fixed Scrollable Layer) */}
         {activeGateSubtopic && currentGateQ && (
-          <div className="absolute inset-0 z-30 bg-[#FAF9F6]/98 backdrop-blur-md p-4 sm:p-6 overflow-y-auto flex flex-col justify-between">
-            <div className="space-y-4 max-w-3xl mx-auto w-full">
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center overflow-y-auto"
+          >
+            <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#FAF9F6] border border-[#E6E4DC] p-4 sm:p-6 shadow-2xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E4DC]">
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-widest text-[#CC1D24] inline-flex items-center gap-1">

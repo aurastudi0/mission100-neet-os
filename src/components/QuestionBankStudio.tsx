@@ -25,6 +25,7 @@ import {
   buildMasterAiOrganizerPrompt,
   buildMasterAiZipBuilderPrompt,
   createQuestionId,
+  deduplicateQuestions,
   DIFFICULTY_META,
   makeChapterBankId,
   parseImportedQuestions,
@@ -567,6 +568,22 @@ export function QuestionBankStudio({
     } finally {
       setZipBusy(false);
     }
+  }
+
+  async function handleCleanDuplicates() {
+    if (!activeBank || activeBank.questions.length < 2) {
+      onNotify("এই চ্যাপ্টারে কোনো ডুপ্লিকেট প্রশ্ন নেই ✓");
+      return;
+    }
+    const { unique, removedCount } = deduplicateQuestions(activeBank.questions, []);
+    if (removedCount === 0) {
+      onNotify("সব প্রশ্ন ইউনিক — কোনো ওভারল্যাপ/ডুপ্লিকেট পাওয়া যায়নি ✓");
+      return;
+    }
+    await onSaveBank(
+      { ...activeBank, questions: unique, updatedAt: new Date().toISOString() },
+      `${removedCount}টি ডুপ্লিকেট/ওভারল্যাপ প্রশ্ন পরিষ্কার হয়েছে ✓`
+    );
   }
 
   function handleExportBankJson() {
