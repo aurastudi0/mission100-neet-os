@@ -6,6 +6,8 @@ import {
   FastForward,
   Film,
   Link2,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Radio,
@@ -192,9 +194,59 @@ export function StudyPlayerStudio({
   const [gateIndex, setGateIndex] = useState<number>(0);
   const [gateAnswers, setGateAnswers] = useState<Record<string, number>>({});
 
+  const playerStageRef = useRef<HTMLDivElement | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunkTimerRef = useRef<number | null>(null);
+
+  const togglePlayerFullscreen = useCallback(async () => {
+    const stage = playerStageRef.current;
+    if (!stage) return;
+    try {
+      if (document.fullscreenElement === stage) {
+        await document.exitFullscreen();
+      } else {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        }
+        await stage.requestFullscreen();
+      }
+    } catch {
+      // Ignore browser fullscreen rejection
+    }
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const fsEl = document.fullscreenElement;
+      const stage = playerStageRef.current;
+      // If user somehow entered native <video> fullscreen, upgrade to wrapper fullscreen so Quiz Gate stays visible!
+      if (fsEl && videoRef.current && fsEl === videoRef.current && stage) {
+        void document
+          .exitFullscreen()
+          .then(() => stage.requestFullscreen())
+          .catch(() => {});
+        return;
+      }
+      setIsFullscreen(Boolean(stage && fsEl === stage));
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if ((e.key === "f" || e.key === "F") && videoUrl) {
+        e.preventDefault();
+        void togglePlayerFullscreen();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [videoUrl, togglePlayerFullscreen]);
 
   // Clean up object URL on unmount or file change
   useEffect(() => {
@@ -757,10 +809,17 @@ export function StudyPlayerStudio({
         </div>
       </div>
 
-      {/* Main Video Stage + Auto-Pause Quiz Gate Overlay */}
-      <div className="relative rounded-2xl overflow-hidden border border-[#E6E4DC] bg-[#18181B]">
+      {/* Main Video Stage + Auto-Pause Quiz Gate Overlay (Supports True In-Fullscreen Quiz Popup!) */}
+      <div
+        ref={playerStageRef}
+        className={`relative overflow-hidden bg-[#18181B] ${
+          isFullscreen
+            ? "w-screen h-screen flex flex-col rounded-none border-0"
+            : "rounded-2xl border border-[#E6E4DC]"
+        }`}
+      >
         {!videoUrl && attachedYouTubeId ? (
-          <div className="relative aspect-video w-full">
+          <div className={isFullscreen ? "relative flex-1 w-full h-full" : "relative aspect-video w-full"}>
             <iframe
               src={`https://www.youtube.com/embed/${attachedYouTubeId}?rel=0`}
               title="YouTube Lecture Player"
@@ -770,7 +829,7 @@ export function StudyPlayerStudio({
             />
           </div>
         ) : videoUrl ? (
-          <div className="relative">
+          <div className={isFullscreen ? "relative flex flex-col flex-1 min-h-0 h-full" : "relative"}>
             <video
               ref={videoRef}
               src={videoUrl}
@@ -782,11 +841,17 @@ export function StudyPlayerStudio({
               onSeeking={() => {
                 lastSeekAtRef.current = Date.now();
               }}
+              onDoubleClick={() => void togglePlayerFullscreen()}
               onTimeUpdate={handleTimeUpdate}
               onPlay={() => setIsPlaying(true)}
               onPause={() => setIsPlaying(false)}
               controls
-              className="w-full max-h-[480px] bg-black"
+              controlsList="nofullscreen"
+              className={
+                isFullscreen
+                  ? "w-full flex-1 min-h-0 object-contain bg-black"
+                  : "w-full max-h-[480px] bg-black"
+              }
             />
 
             {/* Speed & Seek Control Bar */}
@@ -861,6 +926,24 @@ export function StudyPlayerStudio({
                     {sp}x
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => void togglePlayerFullscreen()}
+                  title="Fullscreen with In-Player Quiz Popup (Shortcut: F)"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#2C3618] hover:bg-[#3B4B1B] text-white text-xs font-bold transition"
+                >
+                  {isFullscreen ? (
+                    <>
+                      <Minimize2 className="w-3.5 h-3.5" />
+                      <span>Exit</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      <span>Fullscreen</span>
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </div>
@@ -882,7 +965,9 @@ export function StudyPlayerStudio({
           <div
             role="dialog"
             aria-modal="true"
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center overflow-y-auto"
+            className={`${
+              isFullscreen ? "absolute" : "fixed"
+            } inset-0 z-50 bg-black/65 backdrop-blur-sm p-3 sm:p-6 flex items-center justify-center overflow-y-auto`}
           >
             <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#FAF9F6] border border-[#E6E4DC] p-4 sm:p-6 shadow-2xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6E4DC]">
@@ -998,16 +1083,18 @@ export function StudyPlayerStudio({
                 {gateIndex + 1 < activeGateQuestions.length ? (
                   <button
                     type="button"
+                    disabled={gateAnswers[currentGateQ.id] === undefined}
                     onClick={() => setGateIndex((i) => i + 1)}
-                    className="px-5 py-2 rounded-full bg-[#4A5D23] text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-full bg-[#4A5D23] text-white text-xs font-semibold disabled:opacity-40"
                   >
                     Next Question →
                   </button>
                 ) : (
                   <button
                     type="button"
+                    disabled={gateAnswers[currentGateQ.id] === undefined}
                     onClick={handleResumeFromGate}
-                    className="px-5 py-2 rounded-full bg-[#CC1D24] text-white text-xs font-semibold"
+                    className="px-5 py-2 rounded-full bg-[#CC1D24] text-white text-xs font-semibold disabled:opacity-40"
                   >
                     Topic Mastered · Resume Lecture →
                   </button>

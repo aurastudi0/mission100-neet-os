@@ -11,6 +11,7 @@
   let triggeredKeys = new Set();
   let askedQuestionIds = new Set();
   let lastGateClosedAt = 0;
+  let lastVideoTime = 0;
   let gateOpen = false;
 
   function stableHash(str) {
@@ -133,7 +134,27 @@
       overflowY: "auto",
     });
 
+    function mountIntoActiveLayer() {
+      const fsEl = document.fullscreenElement;
+      if (fsEl && fsEl.tagName !== "VIDEO") {
+        host.style.position = "absolute";
+        if (host.parentElement !== fsEl) fsEl.appendChild(host);
+        return;
+      }
+      if (fsEl && fsEl.tagName === "VIDEO") {
+        void document.exitFullscreen().catch(() => {});
+      }
+      host.style.position = "fixed";
+      if (host.parentElement !== document.body) document.body.appendChild(host);
+    }
+
+    function onFsChange() {
+      if (gateOpen) mountIntoActiveLayer();
+    }
+    document.addEventListener("fullscreenchange", onFsChange);
+
     function closeGate() {
+      document.removeEventListener("fullscreenchange", onFsChange);
       host.remove();
       gateOpen = false;
       lastGateClosedAt = Date.now();
@@ -207,7 +228,7 @@
 
     render();
     host.appendChild(card);
-    document.body.appendChild(host);
+    mountIntoActiveLayer();
   }
 
   async function initForCurrentVideo() {
@@ -283,7 +304,12 @@
     if (!vid || vid.paused || gateOpen || !activeBank || activeMarkers.length === 0) return;
     if (Date.now() - lastGateClosedAt < 20000) return;
 
-    const now = Math.floor(vid.currentTime);
+    const curTime = vid.currentTime;
+    const delta = curTime - lastVideoTime;
+    lastVideoTime = curTime;
+    if (vid.seeking || delta < 0 || delta > 4.5) return; // Rewind / seek guard
+
+    const now = Math.floor(curTime);
     for (const m of activeMarkers) {
       const key = `${currentTimelineId}:${m.timeSec}:${m.subtopic}`;
       if (!triggeredKeys.has(key) && now >= m.timeSec && now <= m.timeSec + 3) {
