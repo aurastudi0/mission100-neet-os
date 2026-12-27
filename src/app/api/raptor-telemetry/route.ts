@@ -464,7 +464,8 @@ export async function POST(req: NextRequest) {
         updatedAt: nowISO,
       };
 
-      nextState.telemetry.activeLectureTitle = autoMatched.chapter;
+      nextState.telemetry.activeVideoTitle = autoMatched.chapter;
+      nextState.telemetry.activeChapter = autoMatched.chapter;
       if (!nextState.telemetry.lectureProgress) nextState.telemetry.lectureProgress = {};
       nextState.telemetry.lectureProgress[autoMatched.lectureId] = progEntry;
       if (autoMatched.slideLectureId !== autoMatched.lectureId) {
