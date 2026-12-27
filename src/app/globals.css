@@ -642,3 +642,144 @@ html[data-theme="v15-light"] .ruled-diary-paper {
     rgba(74, 93, 35, 0.14) 32px
   ) !important;
 }
+
+
+/* ========================================================================== */
+/* v16.0 USER LAYOUT v2 — STACKED DECK, YOUTUBE SIDEBAR & EDITORIAL MOTION    */
+/* ========================================================================== */
+.yt-top-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2.5px;
+  background: linear-gradient(90deg, #CC1D24, #E63946);
+  z-index: 100;
+  transition: width 240ms cubic-bezier(0.05, 0, 0, 1), opacity 180ms ease;
+  pointer-events: none;
+}
+
+.yt-sidebar {
+  transition: width 220ms cubic-bezier(0.05, 0, 0, 1);
+}
+
+/* Stacked Interactive Lecture Card Deck */
+.deck-stage {
+  position: relative;
+  padding-right: 0;
+}
+
+@media (min-width: 640px) {
+  .deck-stage {
+    padding-right: 44px;
+  }
+}
+
+.deck-peek-2 {
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  right: 4px;
+  width: 92%;
+  background: #F4F3EE;
+  border: 1px solid #E6E4DC;
+  border-radius: 20px;
+  z-index: 1;
+  transition: transform 220ms cubic-bezier(0.05, 0, 0, 1);
+}
+
+.deck-peek-1 {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: 22px;
+  width: 96%;
+  background: #FAF9F6;
+  border: 1px solid #DCD9CE;
+  border-radius: 20px;
+  z-index: 2;
+  cursor: pointer;
+  transition: transform 220ms cubic-bezier(0.05, 0, 0, 1), border-color 180ms ease;
+}
+
+.deck-peek-1:hover {
+  transform: translateX(4px);
+  border-color: #4A5D23;
+}
+
+.deck-active-card {
+  position: relative;
+  z-index: 3;
+  background: #FFFFFF;
+  border: 1px solid #E6E4DC;
+  border-radius: 20px;
+  box-shadow: 0 18px 40px -14px rgba(44, 54, 24, 0.14), 0 4px 12px rgba(0, 0, 0, 0.04);
+  transition: transform 240ms cubic-bezier(0.05, 0, 0, 1), box-shadow 240ms cubic-bezier(0.05, 0, 0, 1);
+}
+
+@keyframes deckPop {
+  from {
+    opacity: 0.45;
+    transform: translateX(16px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.deck-pop {
+  animation: deckPop 240ms cubic-bezier(0.05, 0, 0, 1) both;
+}
+
+.yt-chip {
+  transition: background-color 150ms cubic-bezier(0.05, 0, 0, 1), color 150ms cubic-bezier(0.05, 0, 0, 1), transform 120ms ease;
+}
+
+.yt-chip:active {
+  transform: scale(0.96);
+}
+
+@keyframes ytFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.yt-fade-up {
+  animation: ytFadeUp 200ms cubic-bezier(0.05, 0, 0, 1) both;
+}
+
+.editorial-paper {
+  line-height: 30px;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 29px,
+    rgba(74, 93, 35, 0.12) 29px,
+    rgba(74, 93, 35, 0.12) 30px
+  );
+  background-attachment: local;
+}
+
+/* Protect crisp light text inside the Olive Left Hero Panel */
+html[data-theme="v15-light"] .v15-olive-panel,
+html[data-theme="v15-light"] .v15-olive-panel h1,
+html[data-theme="v15-light"] .v15-olive-panel h2,
+html[data-theme="v15-light"] .v15-olive-panel span,
+html[data-theme="v15-light"] .v15-olive-panel p,
+html[data-theme="v15-light"] .v15-olive-panel button {
+  color: #FFFFFF !important;
+}
+
+html[data-theme="v15-light"] .v15-olive-panel .v15-olive-kicker {
+  color: #D7E2BC !important;
+}
+
+html[data-theme="v15-light"] .v15-olive-panel .v15-olive-muted {
+  color: rgba(255, 255, 255, 0.85) !important;
+}

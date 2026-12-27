@@ -49,6 +49,10 @@ interface SmartFocusHubProps {
   raptorState: RaptorDayState;
   onSaveRaptorState: (nextState: RaptorDayState, toastMsg?: string) => Promise<void>;
   onMarkRaptorLectureDone: (lectureId: string) => Promise<void>;
+  inlineView?: "backlog" | "test" | "revision" | "raptor" | null;
+  externalSubjectFilter?: string;
+  externalSearchQuery?: string;
+  onCloseInline?: () => void;
 }
 
 type ActiveSheet = null | "backlog" | "test" | "revision" | "raptor";
@@ -130,9 +134,14 @@ export function SmartFocusHub({
   raptorState,
   onSaveRaptorState,
   onMarkRaptorLectureDone,
+  inlineView = null,
+  externalSubjectFilter,
+  externalSearchQuery = "",
+  onCloseInline,
 }: SmartFocusHubProps) {
   const [activeSheet, setActiveSheet] = useState<ActiveSheet>(null);
-  const [backlogTab, setBacklogTab] = useState<"today" | "vault">("today");
+  const effectiveSheet: ActiveSheet = inlineView ?? activeSheet;
+  const [backlogTab, setBacklogTab] = useState<"today" | "vault">(inlineView === "backlog" ? "vault" : "today");
   const [tierFilter, setTierFilter] = useState<"all" | BacklogTier>("all");
   const [subjectFilter, setSubjectFilter] = useState<string>("ALL");
   const [expandedChapterKey, setExpandedChapterKey] = useState<string | null>(null);
@@ -178,6 +187,18 @@ export function SmartFocusHub({
     }, 1000);
     return () => window.clearInterval(id);
   }, [timerRunning]);
+
+  useEffect(() => {
+    if (inlineView === "backlog") {
+      setBacklogTab("vault");
+    }
+  }, [inlineView]);
+
+  useEffect(() => {
+    if (externalSubjectFilter) {
+      setSubjectFilter(externalSubjectFilter);
+    }
+  }, [externalSubjectFilter]);
 
   // Close sheet on Escape
   useEffect(() => {
@@ -261,7 +282,7 @@ export function SmartFocusHub({
 
   // Lazy-compute 48-chapter Vault only when backlog vault tab is open
   const chapterGroups = useMemo<ChapterGroup[]>(() => {
-    if (activeSheet !== "backlog" || backlogTab !== "vault") return [];
+    if (effectiveSheet !== "backlog" || backlogTab !== "vault") return [];
     const map = new Map<string, ChapterGroup>();
     for (const lec of allBacklog) {
       const tier: BacklogTier =
@@ -285,15 +306,28 @@ export function SmartFocusHub({
     return Array.from(map.values()).sort(
       (a, b) => TIER_ORDER.indexOf(a.tier) - TIER_ORDER.indexOf(b.tier)
     );
-  }, [activeSheet, backlogTab, allBacklog]);
+  }, [effectiveSheet, backlogTab, allBacklog]);
 
   const filteredChapters = useMemo(() => {
+    const q = externalSearchQuery.trim().toLowerCase();
     return chapterGroups.filter((g) => {
       if (tierFilter !== "all" && g.tier !== tierFilter) return false;
       if (subjectFilter !== "ALL" && g.subSubject !== subjectFilter) return false;
+      if (q) {
+        const hit =
+          g.chapter.toLowerCase().includes(q) ||
+          g.subSubject.toLowerCase().includes(q) ||
+          g.lectures.some(
+            (l) =>
+              l.topic.toLowerCase().includes(q) ||
+              l.faculty.toLowerCase().includes(q) ||
+              l.chapter.toLowerCase().includes(q)
+          );
+        if (!hit) return false;
+      }
       return true;
     });
-  }, [chapterGroups, tierFilter, subjectFilter]);
+  }, [chapterGroups, tierFilter, subjectFilter, externalSearchQuery]);
 
   const vaultSubjects = useMemo(() => {
     const set = new Set<string>();
@@ -364,7 +398,7 @@ export function SmartFocusHub({
 
   return (
     <>
-      {/* ZERO-OVERLOAD COMPACT APPLE SMART FOCUS DOCK (1 SINGLE ROW!) */}
+      {!inlineView && (
       <section className="w-full max-w-[860px] mx-auto pt-2 pb-1 space-y-2">
         {/* Gentle Time-Aware Dynamic Island Nudge (only during 2 PM Test or 8:30 PM Recall) */}
         {activeNudge && dismissedNudgeKey !== activeNudge.key && (
@@ -502,32 +536,43 @@ export function SmartFocusHub({
           </button>
         </div>
       </section>
+      )}
 
-      {/* LAZY-MOUNTED LIQUID FROSTED GLASS SHEETS (ZERO DOM BLOAT WHEN CLOSED!) */}
-      {activeSheet && (
+      {/* INLINE EDITORIAL MODE OR LAZY-MOUNTED MODAL SHEETS */}
+      {effectiveSheet && (
         <div
-          className={`ios-fade-in fixed inset-0 z-50 flex ${
-            isPhone
-              ? "items-end justify-center p-0 bg-black/55 backdrop-blur-md"
-              : "items-center justify-center p-4 bg-black/75 backdrop-blur-md"
-          }`}
-          onClick={(e) => e.target === e.currentTarget && setActiveSheet(null)}
+          className={
+            inlineView
+              ? "w-full"
+              : `ios-fade-in fixed inset-0 z-50 flex ${
+                  isPhone
+                    ? "items-end justify-center p-0 bg-black/55 backdrop-blur-md"
+                    : "items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+                }`
+          }
+          onClick={(e) => {
+            if (!inlineView && e.target === e.currentTarget) setActiveSheet(null);
+          }}
         >
           <div
-            className={`${
-              isPhone
-                ? "ios-sheet-up aurora-phone-glass w-full max-h-[88dvh] rounded-t-[32px] border-t border-x border-white/20"
-                : "aurora-glass w-full max-w-[680px] max-h-[85dvh] rounded-[28px] border border-white/15"
-            } overflow-hidden flex flex-col`}
+            className={
+              inlineView
+                ? "w-full flex flex-col"
+                : `${
+                    isPhone
+                      ? "ios-sheet-up aurora-phone-glass w-full max-h-[88dvh] rounded-t-[32px] border-t border-x border-white/20"
+                      : "aurora-glass w-full max-w-[680px] max-h-[85dvh] rounded-[28px] border border-white/15"
+                  } overflow-hidden flex flex-col`
+            }
           >
-            {isPhone && (
+            {!inlineView && isPhone && (
               <div className="flex justify-center pt-2.5 pb-1">
                 <div className="w-10 h-1 rounded-full bg-white/25" />
               </div>
             )}
 
             {/* === SHEET 1: BACKLOG CLEAR + 48-CHAPTER VAULT === */}
-            {activeSheet === "backlog" && (
+            {effectiveSheet === "backlog" && (
               <>
                 <div className="px-4 sm:px-5 py-3 border-b border-white/[0.08] flex items-center justify-between gap-2">
                   <div>
@@ -788,7 +833,24 @@ export function SmartFocusHub({
                               </button>
                             </div>
                             {isExpanded && (
-                              <div className="px-3.5 pb-3 pt-1 border-t border-white/[0.06] space-y-1.5">
+                              <div className="px-3.5 pb-3.5 pt-2.5 border-t border-[#E6E4DC] bg-white space-y-2.5 yt-fade-up">
+                                <div className="grid grid-cols-3 gap-2.5 text-center">
+                                  <div className="p-2 rounded-lg bg-[#FAF9F6] border border-[#E6E4DC]">
+                                    <div className="text-[10px] text-[#5A5D54] uppercase font-semibold">Total</div>
+                                    <div className="text-xs sm:text-sm font-bold text-[#18181B]">{group.lectures.length} Lecs</div>
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-[#EEF1E6]">
+                                    <div className="text-[10px] text-[#4A5D23] uppercase font-semibold">Completed</div>
+                                    <div className="text-xs sm:text-sm font-bold text-[#2C3618]">{group.doneCount} Lecs</div>
+                                  </div>
+                                  <div className={`p-2 rounded-lg ${group.lectures.length - group.doneCount > 0 ? "bg-[#FDF2F2]" : "bg-[#EEF1E6]"}`}>
+                                    <div className={`text-[10px] uppercase font-semibold ${group.lectures.length - group.doneCount > 0 ? "text-[#CC1D24]" : "text-[#4A5D23]"}`}>Remaining</div>
+                                    <div className={`text-xs sm:text-sm font-bold ${group.lectures.length - group.doneCount > 0 ? "text-[#CC1D24]" : "text-[#2C3618]"}`}>{Math.max(0, group.lectures.length - group.doneCount)} Lecs</div>
+                                  </div>
+                                </div>
+                                <div className="w-full h-1.5 rounded-full bg-[#F2F1EC] overflow-hidden">
+                                  <div className="h-full bg-[#4A5D23] transition-all duration-300" style={{ width: `${group.lectures.length > 0 ? Math.round((group.doneCount / group.lectures.length) * 100) : 0}%` }} />
+                                </div>
                                 {group.lectures.map((lec) => {
                                   const isBusy = busyId === lec.id;
                                   return (
@@ -833,7 +895,7 @@ export function SmartFocusHub({
             )}
 
             {/* === SHEET 2: 2:00 PM SMART MINI-NEET TEST === */}
-            {activeSheet === "test" && (
+            {effectiveSheet === "test" && (
               <>
                 <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
                   <div>
@@ -964,7 +1026,7 @@ export function SmartFocusHub({
             )}
 
             {/* === SHEET 3: DAILY ACTIVE REVISION (R0 · R3 · R7) === */}
-            {activeSheet === "revision" && (
+            {effectiveSheet === "revision" && (
               <>
                 <div className="px-4 sm:px-5 py-3.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
                   <div>
@@ -1050,7 +1112,7 @@ export function SmartFocusHub({
             )}
 
             {/* === SHEET 4: RAPTOR-3 LOCK-IN & NEET BOSS GATE ENGINE === */}
-            {activeSheet === "raptor" && (
+            {effectiveSheet === "raptor" && (
               <Raptor3EngineSheet
                 selectedDate={selectedDate}
                 nowMinutesIST={nowMinutesIST}
@@ -1059,7 +1121,7 @@ export function SmartFocusHub({
                 raptorState={raptorState}
                 onSaveRaptorState={onSaveRaptorState}
                 onMarkLectureDone={onMarkRaptorLectureDone}
-                onClose={() => setActiveSheet(null)}
+                onClose={() => (onCloseInline ? onCloseInline() : setActiveSheet(null))}
               />
             )}
           </div>
