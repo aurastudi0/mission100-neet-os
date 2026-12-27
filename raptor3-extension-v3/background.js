@@ -4,8 +4,10 @@ const STUDY_KEYWORDS = [
   "neet", "yakeen", "physics wallah", "pw", "ncert",
   "organic chemistry", "inorganic chemistry", "physical chemistry",
   "botany", "zoology", "neet pyq", "neet dpp", "neet 2027", "neet 2026",
+  "one shot", "oneshot", "class 11", "class 12",
   "kinematics", "thermodynamics", "electrostatics", "magnetism", "ray optics",
   "wave optics", "genetics", "plant physiology", "human physiology",
+  "body fluids", "circulation", "breathing", "excretory", "neural",
   "goc", "iupac", "hydrocarbon", "isomerism", "aldehydes", "biomolecules",
   "mr sir", "pankaj sir", "amit mahajan", "tarun sir", "samapti", "alakh",
   "stream.testuk.org", "vedstudy"
@@ -19,7 +21,6 @@ const NON_STUDY_KEYWORDS = [
   "coke studio", "bollywood song", "bengali song", "rabindra sangeet"
 ];
 
-// Other non-NEET study/learning topics on YouTube should NEVER be blocked or treated as NEET class gate
 const OTHER_STUDY_EXCLUSIONS = [
   "coding", "programming", "javascript", "typescript", "python", "react",
   "next.js", "nextjs", "html", "css", "tailwind", "node.js", "sql", "supabase",
@@ -42,7 +43,7 @@ function classifyTab(url, title) {
 
   for (const kw of OTHER_STUDY_EXCLUSIONS) {
     if (t.includes(kw)) {
-      return { isStudy: false, platform: "youtube", reason: "Other Study Content (Never Blocked)" };
+      return { isStudy: false, platform: "youtube", reason: "Other Study Content (Not Interrupted)" };
     }
   }
 
@@ -56,12 +57,12 @@ function classifyTab(url, title) {
   }
 
   if (studyScore >= 2 && studyScore >= songScore) {
-    return { isStudy: true, platform: "youtube", reason: "NEET Study Lecture Detected (Non-Blocking)" };
+    return { isStudy: true, platform: "youtube", reason: "NEET Study Lecture Detected" };
   }
   if (songScore > 0) {
     return { isStudy: false, platform: "youtube", reason: "Song / Entertainment Ignored" };
   }
-  return { isStudy: false, platform: "youtube", reason: "General YouTube Tab (Not Blocked)" };
+  return { isStudy: false, platform: "youtube", reason: "General YouTube Tab" };
 }
 
 async function getSyncKey() {
@@ -70,10 +71,11 @@ async function getSyncKey() {
 }
 
 async function getSettings() {
-  const res = await chrome.storage.local.get(["youtubeAutoGate", "mutedVideoIds"]);
+  const res = await chrome.storage.local.get(["youtubeAutoGate", "mutedVideoIds", "ytFocusBlocker"]);
   return {
-    // Default FALSE so YouTube NEVER blocks other study content!
-    youtubeAutoGate: Boolean(res.youtubeAutoGate === true),
+    // Default TRUE so NEET YouTube One-Shot & Lecture classes ask questions automatically!
+    youtubeAutoGate: res.youtubeAutoGate !== false,
+    ytFocusBlocker: res.ytFocusBlocker !== false,
     mutedVideoIds: Array.isArray(res.mutedVideoIds) ? res.mutedVideoIds : [],
   };
 }

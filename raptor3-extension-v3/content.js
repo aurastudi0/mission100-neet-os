@@ -10,13 +10,23 @@
   let currentTimelineId = "";
   let activeMarkers = [];
   let activeBank = null;
+  let syncErrorMsg = "";
   let triggeredKeys = new Set();
   let askedQuestionIds = new Set();
   let lastGateClosedAt = 0;
-  let lastVideoTime = 0;
+  let lastVideoTime = -1;
   let gateOpen = false;
-  let youtubeAutoGateEnabled = false;
+  let youtubeAutoGateEnabled = true;
   let mutedVideoIds = new Set();
+
+  // Sliding Panel state
+  let panelOpen = false;
+  let panelTab = "timeline"; // "timeline" | "quiz"
+  let panelSearch = "";
+  let panelQuizIdx = 0;
+  let panelQuizTimer = null;
+  let panelQuizElapsed = 0;
+  let panelQuizAnswered = false;
 
   function stableHash(str) {
     let h = 0x811c9dc5;
@@ -38,8 +48,10 @@
 
   function formatTimer(sec) {
     const safe = Math.max(0, Math.floor(sec));
-    const m = Math.floor(safe / 60);
+    const h = Math.floor(safe / 3600);
+    const m = Math.floor((safe % 3600) / 60);
     const s = safe % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   }
 
@@ -49,6 +61,14 @@
     const m = Math.floor(safe / 60);
     const s = safe % 60;
     return s > 0 ? `${m}m ${s}s` : `${m}m`;
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   function getUniqueVideoMeta() {
@@ -111,15 +131,489 @@
         found.push({ timeSec: sec, subtopic: label, source: "youtube_chapters" });
       }
     }
-    return found.slice(0, 40);
+    return found.slice(0, 80);
   }
+
+  function pickQuestionsForSubtopic(subtopic, count = 5) {
+    if (!activeBank || !Array.isArray(activeBank.questions) || activeBank.questions.length === 0) {
+      return [];
+    }
+    const allFresh = activeBank.questions.filter((q) => !askedQuestionIds.has(q.id));
+    const sourcePool = allFresh.length > 0 ? allFresh : activeBank.questions;
+    const lowSub = (subtopic || "").toLowerCase();
+
+    const exact = sourcePool.filter((q) => (q.subtopic || "").toLowerCase() === lowSub).slice(0, count);
+    if (exact.length > 0) return exact;
+
+    const fuzzy = sourcePool
+      .filter((q) => {
+        const qs = (q.subtopic || "").toLowerCase();
+        return qs && lowSub && (qs.includes(lowSub) || lowSub.includes(qs));
+      })
+      .slice(0, count);
+    if (fuzzy.length > 0) return fuzzy;
+
+    // Word-level overlap fallback
+    const words = lowSub.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+    if (words.length > 0) {
+      const byWord = sourcePool
+        .filter((q) => {
+          const text = `${q.subtopic || ""} ${q.prompt || ""}`.toLowerCase();
+          return words.some((w) => text.includes(w));
+        })
+        .slice(0, count);
+      if (byWord.length > 0) return byWord;
+    }
+
+    return sourcePool.slice(0, count);
+  }
+
+  function stopPanelQuizTimer() {
+    if (panelQuizTimer !== null) {
+      clearInterval(panelQuizTimer);
+      panelQuizTimer = null;
+    }
+  }
+
+  function removeSlidingPanel() {
+    stopPanelQuizTimer();
+    const t = document.getElementById("mission100-panel-toggle");
+    const p = document.getElementById("mission100-sliding-panel");
+    if (t) t.remove();
+    if (p) p.remove();
+  }
+
+  function getActiveMountRoot() {
+    const fsEl = document.fullscreenElement;
+    if (fsEl && fsEl.tagName !== "VIDEO") {
+      return { root: fsEl, isFs: true };
+    }
+    return { root: document.body, isFs: false };
+  }
+
+  function getNextUpcomingMarker(curSec) {
+    const sorted = [...activeMarkers].sort((a, b) => a.timeSec - b.timeSec);
+    return sorted.find((m) => m.timeSec > curSec + 1) || null;
+  }
+
+  function renderSlidingPanelContent() {
+    const panel = document.getElementById("mission100-sliding-panel");
+    const toggle = document.getElementById("mission100-panel-toggle");
+    if (!panel || !toggle) return;
+
+    const vid = document.querySelector("video");
+    const curSec = vid ? Math.floor(vid.currentTime || 0) : 0;
+    const bankCount = activeBank && Array.isArray(activeBank.questions) ? activeBank.questions.length : 0;
+    const nextMarker = getNextUpcomingMarker(curSec);
+    const nextInSec = nextMarker ? Math.max(0, nextMarker.timeSec - curSec) : null;
+
+    toggle.innerHTML = `
+      <img src="${APP_SVG_URL}" alt="M1" style="width:20px;height:20px;border-radius:5px;" />
+      <span style="font-size:11px;font-weight:800;letter-spacing:0.02em;">${panelOpen ? "Hide ▶" : `◀ Study (${activeMarkers.length})`}</span>
+    `;
+    panel.style.transform = panelOpen ? "translateX(0)" : "translateX(105%)";
+
+    if (!panelOpen) {
+      stopPanelQuizTimer();
+      return;
+    }
+
+    const chapterTitle = activeBank
+      ? `${activeBank.subject} · ${activeBank.chapter}`
+      : "No Matching Chapter Bank Yet";
+
+    const filteredMarkers = activeMarkers
+      .slice()
+      .sort((a, b) => a.timeSec - b.timeSec)
+      .filter((m) =>
+        !panelSearch.trim()
+          ? true
+          : (m.subtopic || "").toLowerCase().includes(panelSearch.trim().toLowerCase())
+      );
+
+    let bodyHtml = "";
+
+    if (panelTab === "timeline") {
+      stopPanelQuizTimer();
+      const markerRows =
+        filteredMarkers.length > 0
+          ? filteredMarkers
+              .map((m, i) => {
+                const key = `${currentTimelineId}:${m.timeSec}:${m.subtopic}`;
+                const done = triggeredKeys.has(key);
+                const isNear = Math.abs(curSec - m.timeSec) <= 15;
+                return `
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid ${
+                    isNear ? "#4A5D23" : "#E6E4DC"
+                  };background:${done ? "#EEF1E6" : "#FFFFFF"};margin-bottom:6px;">
+                    <button data-jump-sec="${m.timeSec}" style="flex:1;min-width:0;text-align:left;background:transparent;border:none;cursor:pointer;padding:0;display:flex;align-items:center;gap:8px;">
+                      <span style="font-family:monospace;font-size:11px;font-weight:700;color:#CC1D24;flex-shrink:0;">${formatTimer(
+                        m.timeSec
+                      )}</span>
+                      <span style="font-size:12px;font-weight:600;color:#18181B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(
+                        m.subtopic
+                      )}</span>
+                    </button>
+                    <button data-quiz-idx="${i}" data-quiz-sub="${escapeHtml(
+                      m.subtopic
+                    )}" style="background:${
+                      done ? "#2C3618" : "#4A5D23"
+                    };color:#FFFFFF;border:none;border-radius:99px;padding:4px 9px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;">
+                      ${done ? "✓ Again" : "Quiz"}
+                    </button>
+                  </div>
+                `;
+              })
+              .join("")
+          : `<div style="padding:14px;text-align:center;color:#5A5D54;font-size:12px;">No checkpoints found for this filter.</div>`;
+
+      bodyHtml = `
+        <div style="padding:10px 14px;border-bottom:1px solid #E6E4DC;background:#FAF9F6;">
+          <input id="m100-panel-search" type="text" value="${escapeHtml(
+            panelSearch
+          )}" placeholder="Filter ${activeMarkers.length} topics..." style="width:100%;box-sizing:border-box;padding:7px 10px;border-radius:9px;border:1px solid #DFDDD4;font-size:12px;background:#FFFFFF;color:#18181B;" />
+        </div>
+        <div id="m100-panel-list" style="flex:1;overflow-y:auto;padding:10px 14px;">
+          ${markerRows}
+        </div>
+      `;
+    } else {
+      // Quick Quiz Tab directly inside the sliding side panel!
+      const qs = activeBank && Array.isArray(activeBank.questions) ? activeBank.questions : [];
+      const q = qs[panelQuizIdx % Math.max(1, qs.length)];
+      if (!q) {
+        bodyHtml = `<div style="padding:20px;text-align:center;color:#5A5D54;font-size:12px;line-height:1.5;">
+          ${
+            syncErrorMsg
+              ? `<strong>${escapeHtml(syncErrorMsg)}</strong><br/>Open Mission 100 extension popup & save your Sync Key.`
+              : "No Question Bank matched this chapter yet. Upload this chapter's ZIP/PDF in Mission 100 Question Bank!"
+          }
+        </div>`;
+      } else {
+        const letters = ["A", "B", "C", "D"];
+        const imgHtml = q.imageKey
+          ? `<img src="https://hi.helloaura.in/api/qbank/image?key=${encodeURIComponent(
+              q.imageKey
+            )}" style="max-height:160px;max-width:100%;border-radius:10px;border:1px solid #E6E4DC;margin:8px 0;background:#fff;padding:4px;" />`
+          : "";
+        bodyHtml = `
+          <div style="flex:1;overflow-y:auto;padding:12px 14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
+              <span style="font-size:10px;font-weight:700;color:#4A5D23;background:#EEF1E6;padding:3px 8px;border-radius:99px;">
+                Q ${(panelQuizIdx % qs.length) + 1}/${qs.length} · ${escapeHtml(q.subtopic || "Concept")}
+              </span>
+              <span id="m100-side-timer" style="font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;color:#2C3618;background:#EEF1E6;padding:3px 8px;border-radius:99px;border:1px solid #C9D3B2;">
+                ⏱ ${formatTimer(panelQuizElapsed)}
+              </span>
+            </div>
+            <div style="font-size:13px;font-weight:600;color:#18181B;line-height:1.5;margin-bottom:8px;">
+              ${escapeHtml(q.prompt)}
+            </div>
+            ${imgHtml}
+            <div id="m100-side-opts" style="display:grid;gap:7px;margin-top:10px;">
+              ${(q.options || [])
+                .map(
+                  (opt, oi) => `
+                  <button data-side-opt="${oi}" style="text-align:left;padding:9px 10px;border-radius:10px;border:1px solid #DFDDD4;background:#FFFFFF;color:#18181B;font-size:12px;font-weight:500;cursor:pointer;">
+                    <strong>${letters[oi] || oi + 1}.</strong> ${escapeHtml(opt)}
+                  </button>
+                `
+                )
+                .join("")}
+            </div>
+            <div id="m100-side-exp" style="display:none;margin-top:10px;padding:10px;border-radius:10px;background:#EEF1E6;color:#2C3618;font-size:11.5px;line-height:1.45;"></div>
+          </div>
+        `;
+      }
+    }
+
+    panel.innerHTML = `
+      <div style="padding:12px 14px;background:#2C3618;color:#FFFFFF;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <img src="${APP_SVG_URL}" alt="M1" style="width:26px;height:26px;border-radius:7px;flex-shrink:0;" />
+          <div style="min-width:0;">
+            <div style="font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Mission 100 · Study Panel</div>
+            <div style="font-size:10px;opacity:0.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(
+              chapterTitle
+            )} (${bankCount} Qs)</div>
+          </div>
+        </div>
+        <button id="m100-panel-close" style="background:rgba(255,255,255,0.16);color:#FFFFFF;border:none;width:26px;height:26px;border-radius:99px;font-size:13px;font-weight:700;cursor:pointer;flex-shrink:0;">✕</button>
+      </div>
+
+      <div style="padding:9px 14px;background:#FFFFFF;border-bottom:1px solid #E6E4DC;display:flex;flex-direction:column;gap:7px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+          <span style="font-size:11px;font-weight:700;color:${
+            nextMarker ? "#2C3618" : "#5A5D54"
+          };white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+            ${
+              nextMarker
+                ? `Next Quiz in ${formatTimer(nextInSec)} · ${escapeHtml(nextMarker.subtopic)}`
+                : `${activeMarkers.length} Checkpoints Loaded`
+            }
+          </span>
+          <button id="m100-panel-auto-toggle" style="background:${
+            youtubeAutoGateEnabled ? "#4A5D23" : "#F2F1EC"
+          };color:${
+      youtubeAutoGateEnabled ? "#FFFFFF" : "#5A5D54"
+    };border:1px solid #DFDDD4;border-radius:99px;padding:3px 9px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;">
+            Auto-Quiz: ${youtubeAutoGateEnabled ? "ON" : "OFF"}
+          </button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="m100-tab-timeline" style="flex:1;padding:6px;border-radius:9px;border:1px solid ${
+            panelTab === "timeline" ? "#2C3618" : "#E6E4DC"
+          };background:${
+      panelTab === "timeline" ? "#2C3618" : "#FAF9F6"
+    };color:${
+      panelTab === "timeline" ? "#FFFFFF" : "#18181B"
+    };font-size:11px;font-weight:700;cursor:pointer;">Timeline (${activeMarkers.length})</button>
+          <button id="m100-tab-quiz" style="flex:1;padding:6px;border-radius:9px;border:1px solid ${
+            panelTab === "quiz" ? "#2C3618" : "#E6E4DC"
+          };background:${
+      panelTab === "quiz" ? "#2C3618" : "#FAF9F6"
+    };color:${
+      panelTab === "quiz" ? "#FFFFFF" : "#18181B"
+    };font-size:11px;font-weight:700;cursor:pointer;">Quick Quiz (${bankCount})</button>
+          <button id="m100-panel-ask-now" style="padding:6px 10px;border-radius:9px;border:none;background:#CC1D24;color:#FFFFFF;font-size:11px;font-weight:700;cursor:pointer;">Ask Now</button>
+        </div>
+      </div>
+
+      ${bodyHtml}
+    `;
+
+    // Wire events
+    const closeBtn = panel.querySelector("#m100-panel-close");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        panelOpen = false;
+        renderSlidingPanelContent();
+      });
+    }
+
+    const autoBtn = panel.querySelector("#m100-panel-auto-toggle");
+    if (autoBtn) {
+      autoBtn.addEventListener("click", async () => {
+        const next = !youtubeAutoGateEnabled;
+        youtubeAutoGateEnabled = next;
+        await chrome.runtime.sendMessage({ type: "SET_YOUTUBE_GATE_MODE", enabled: next });
+        renderSlidingPanelContent();
+      });
+    }
+
+    const tabTl = panel.querySelector("#m100-tab-timeline");
+    const tabQz = panel.querySelector("#m100-tab-quiz");
+    if (tabTl) {
+      tabTl.addEventListener("click", () => {
+        panelTab = "timeline";
+        renderSlidingPanelContent();
+      });
+    }
+    if (tabQz) {
+      tabQz.addEventListener("click", () => {
+        panelTab = "quiz";
+        panelQuizElapsed = 0;
+        panelQuizAnswered = false;
+        renderSlidingPanelContent();
+      });
+    }
+
+    const askNowBtn = panel.querySelector("#m100-panel-ask-now");
+    if (askNowBtn) {
+      askNowBtn.addEventListener("click", () => {
+        const targetSub = nextMarker ? nextMarker.subtopic : activeBank?.chapter || "Class Revision";
+        const pool = pickQuestionsForSubtopic(targetSub, 5);
+        if (pool.length > 0) {
+          pool.forEach((q) => askedQuestionIds.add(q.id));
+          showQuizGateOverlay(targetSub, pool, vid);
+        } else {
+          panelTab = "quiz";
+          renderSlidingPanelContent();
+        }
+      });
+    }
+
+    if (panelTab === "timeline") {
+      const searchEl = panel.querySelector("#m100-panel-search");
+      if (searchEl) {
+        searchEl.addEventListener("input", (e) => {
+          panelSearch = e.target.value || "";
+          renderSlidingPanelContent();
+          const refreshed = document.getElementById("m100-panel-search");
+          if (refreshed) {
+            refreshed.focus();
+            refreshed.setSelectionRange(panelSearch.length, panelSearch.length);
+          }
+        });
+      }
+
+      panel.querySelectorAll("[data-jump-sec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sec = Number(btn.getAttribute("data-jump-sec") || "0");
+          if (vid) {
+            vid.currentTime = sec;
+            lastVideoTime = sec;
+            void vid.play();
+          }
+        });
+      });
+
+      panel.querySelectorAll("[data-quiz-sub]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sub = btn.getAttribute("data-quiz-sub") || "Topic";
+          const pool = pickQuestionsForSubtopic(sub, 5);
+          if (pool.length > 0) {
+            pool.forEach((q) => askedQuestionIds.add(q.id));
+            showQuizGateOverlay(sub, pool, vid);
+          } else {
+            panelTab = "quiz";
+            renderSlidingPanelContent();
+          }
+        });
+      });
+    } else {
+      // Quick Quiz Tab wiring + live individual timer
+      const qs = activeBank && Array.isArray(activeBank.questions) ? activeBank.questions : [];
+      const q = qs[panelQuizIdx % Math.max(1, qs.length)];
+      if (q) {
+        stopPanelQuizTimer();
+        panelQuizElapsed = 0;
+        panelQuizAnswered = false;
+        const timerEl = panel.querySelector("#m100-side-timer");
+        panelQuizTimer = setInterval(() => {
+          if (panelQuizAnswered) return;
+          panelQuizElapsed += 1;
+          if (timerEl) {
+            timerEl.textContent = `⏱ ${formatTimer(panelQuizElapsed)}`;
+            if (panelQuizElapsed > 75) {
+              timerEl.style.background = "#FDF2F2";
+              timerEl.style.color = "#CC1D24";
+            } else if (panelQuizElapsed > 45) {
+              timerEl.style.background = "#FFFBEB";
+              timerEl.style.color = "#92400E";
+            }
+          }
+        }, 1000);
+
+        const expEl = panel.querySelector("#m100-side-exp");
+        const letters = ["A", "B", "C", "D"];
+        panel.querySelectorAll("[data-side-opt]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (panelQuizAnswered) return;
+            panelQuizAnswered = true;
+            stopPanelQuizTimer();
+            const chosen = Number(btn.getAttribute("data-side-opt"));
+            const solvedSec = Math.max(1, panelQuizElapsed);
+            const correct = chosen === q.correctIndex;
+            btn.style.background = correct ? "#EEF1E6" : "#FDF2F2";
+            btn.style.borderColor = correct ? "#4A5D23" : "#CC1D24";
+            if (timerEl) timerEl.textContent = `⏱ ${formatSolveBadge(solvedSec)}`;
+            if (expEl) {
+              expEl.style.display = "block";
+              expEl.innerHTML = `
+                <strong>${correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]}`} · Solved in ${formatSolveBadge(
+                  solvedSec
+                )}</strong>
+                ${q.explanation ? `<div style="margin-top:4px;">${escapeHtml(q.explanation)}</div>` : ""}
+                <div style="margin-top:8px;">
+                  <button id="m100-side-next" style="background:#4A5D23;color:#FFFFFF;border:none;padding:6px 12px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;">Next Question →</button>
+                </div>
+              `;
+              const nxt = expEl.querySelector("#m100-side-next");
+              if (nxt) {
+                nxt.addEventListener("click", () => {
+                  panelQuizIdx += 1;
+                  renderSlidingPanelContent();
+                });
+              }
+            }
+          });
+        });
+      }
+    }
+  }
+
+  function ensureSlidingPanelMounted() {
+    const meta = getUniqueVideoMeta();
+    if (!meta) {
+      removeSlidingPanel();
+      return;
+    }
+
+    const { root, isFs } = getActiveMountRoot();
+    let toggle = document.getElementById("mission100-panel-toggle");
+    let panel = document.getElementById("mission100-sliding-panel");
+
+    if (!toggle) {
+      toggle = document.createElement("button");
+      toggle.id = "mission100-panel-toggle";
+      toggle.type = "button";
+      Object.assign(toggle.style, {
+        position: isFs ? "absolute" : "fixed",
+        right: "0px",
+        top: "50%",
+        transform: "translateY(-50%)",
+        zIndex: "2147483645",
+        background: "#2C3618",
+        color: "#FFFFFF",
+        border: "1px solid #4A5D23",
+        borderRight: "none",
+        borderRadius: "14px 0 0 14px",
+        padding: "9px 11px",
+        display: "flex",
+        alignItems: "center",
+        gap: "7px",
+        cursor: "pointer",
+        boxShadow: "-6px 8px 24px rgba(0,0,0,0.28)",
+        fontFamily: "Inter, system-ui, sans-serif",
+      });
+      toggle.addEventListener("click", () => {
+        panelOpen = !panelOpen;
+        renderSlidingPanelContent();
+      });
+    } else {
+      toggle.style.position = isFs ? "absolute" : "fixed";
+    }
+
+    if (!panel) {
+      panel = document.createElement("aside");
+      panel.id = "mission100-sliding-panel";
+      Object.assign(panel.style, {
+        position: isFs ? "absolute" : "fixed",
+        top: isFs ? "0px" : "56px",
+        right: "0px",
+        bottom: "0px",
+        width: "min(365px, 92vw)",
+        zIndex: "2147483646",
+        background: "#FAF9F6",
+        color: "#18181B",
+        borderLeft: "1px solid #DFDDD4",
+        boxShadow: "-12px 0 36px rgba(0,0,0,0.28)",
+        display: "flex",
+        flexDirection: "column",
+        transform: "translateX(105%)",
+        transition: "transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)",
+        fontFamily: "Inter, system-ui, sans-serif",
+      });
+    } else {
+      panel.style.position = isFs ? "absolute" : "fixed";
+      panel.style.top = isFs ? "0px" : "56px";
+    }
+
+    if (toggle.parentElement !== root) root.appendChild(toggle);
+    if (panel.parentElement !== root) root.appendChild(panel);
+    renderSlidingPanelContent();
+  }
+
+  document.addEventListener("fullscreenchange", () => {
+    if (getUniqueVideoMeta()) ensureSlidingPanelMounted();
+  });
 
   function removeNonBlockingPill() {
     const oldPill = document.getElementById("mission100-nonblocking-pill");
     if (oldPill) oldPill.remove();
   }
 
-  // Non-blocking floating pill on YouTube: NEVER pauses or blocks your video!
   function showNonBlockingYouTubePill(subtopic, questions, videoEl) {
     if (gateOpen || !questions || questions.length === 0) return;
     removeNonBlockingPill();
@@ -148,19 +642,17 @@
       <img src="${APP_SVG_URL}" alt="M1" style="width:28px;height:28px;border-radius:7px;flex-shrink:0;" />
       <div style="min-width:0;flex:1;">
         <div style="font-size:10px;font-weight:700;color:#4A5D23;text-transform:uppercase;letter-spacing:0.04em;">Optional Practice Ready</div>
-        <div style="font-size:12px;font-weight:600;color:#18181B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${subtopic} (${questions.length} Qs)</div>
+        <div style="font-size:12px;font-weight:600;color:#18181B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(
+          subtopic
+        )} (${questions.length} Qs)</div>
       </div>
       <button id="m100-pill-open" style="background:#4A5D23;color:#fff;border:none;padding:6px 11px;border-radius:99px;font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;">Practice</button>
-      <button id="m100-pill-dismiss" title="Dismiss (Never Block)" style="background:#F2F1EC;color:#5A5D54;border:1px solid #E6E4DC;width:24px;height:24px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;">✕</button>
+      <button id="m100-pill-dismiss" title="Dismiss" style="background:#F2F1EC;color:#5A5D54;border:1px solid #E6E4DC;width:24px;height:24px;border-radius:99px;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;">✕</button>
     `;
 
-    const fsEl = document.fullscreenElement;
-    if (fsEl && fsEl.tagName !== "VIDEO") {
-      pill.style.position = "absolute";
-      fsEl.appendChild(pill);
-    } else {
-      document.body.appendChild(pill);
-    }
+    const { root, isFs } = getActiveMountRoot();
+    if (isFs) pill.style.position = "absolute";
+    root.appendChild(pill);
 
     const openBtn = pill.querySelector("#m100-pill-open");
     const dismissBtn = pill.querySelector("#m100-pill-dismiss");
@@ -171,17 +663,11 @@
       });
     }
     if (dismissBtn) {
-      dismissBtn.addEventListener("click", () => {
-        removeNonBlockingPill();
-      });
+      dismissBtn.addEventListener("click", () => removeNonBlockingPill());
     }
-
-    // Auto-fade out after 14s so it never clutters the screen
     setTimeout(() => {
-      if (document.getElementById("mission100-nonblocking-pill") === pill) {
-        pill.remove();
-      }
-    }, 14000);
+      if (document.getElementById("mission100-nonblocking-pill") === pill) pill.remove();
+    }, 15000);
   }
 
   function showQuizGateOverlay(subtopic, questions, videoEl) {
@@ -258,6 +744,7 @@
       gateOpen = false;
       lastGateClosedAt = Date.now();
       if (videoEl) void videoEl.play();
+      renderSlidingPanelContent();
     }
 
     function render() {
@@ -272,7 +759,9 @@
       let answered = false;
 
       const imgHtml = q.imageKey
-        ? `<img src="https://hi.helloaura.in/api/qbank/image?key=${encodeURIComponent(q.imageKey)}" style="max-height:200px;border-radius:10px;border:1px solid #E6E4DC;margin:10px 0;background:#fff;padding:4px;" />`
+        ? `<img src="https://hi.helloaura.in/api/qbank/image?key=${encodeURIComponent(
+            q.imageKey
+          )}" style="max-height:200px;border-radius:10px;border:1px solid #E6E4DC;margin:10px 0;background:#fff;padding:4px;" />`
         : "";
 
       const rightControlsHtml = IS_YOUTUBE
@@ -290,12 +779,14 @@
           <div style="display:flex;align-items:center;gap:8px;">
             <img src="${APP_SVG_URL}" alt="M1" style="width:22px;height:22px;border-radius:6px;" />
             <span style="font-size:11px;font-weight:700;text-transform:uppercase;color:#4A5D23;background:#EEF1E6;padding:4px 10px;border-radius:99px;">
-              ${subtopic} (${idx + 1}/${questions.length})
+              ${escapeHtml(subtopic)} (${idx + 1}/${questions.length})
             </span>
           </div>
           ${rightControlsHtml}
         </div>
-        <div style="font-size:15px;font-weight:600;line-height:1.5;margin-bottom:10px;">${q.prompt}</div>
+        <div style="font-size:15px;font-weight:600;line-height:1.5;margin-bottom:10px;">${escapeHtml(
+          q.prompt
+        )}</div>
         ${imgHtml}
         <div id="m100-opts" style="display:grid;gap:8px;margin-top:12px;"></div>
         <div id="m100-exp" style="margin-top:12px;font-size:12px;color:#2C3618;display:none;background:#EEF1E6;padding:10px;border-radius:10px;"></div>
@@ -357,8 +848,14 @@
           }
           if (expEl) {
             expEl.style.display = "block";
-            expEl.innerHTML = `<strong>${correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]}`} · Solved in ${formatSolveBadge(solvedSec)}</strong>${q.explanation ? ` — ${q.explanation}` : ""}
-              <div style="margin-top:8px;"><button id="m100-next" style="background:#4A5D23;color:#fff;border:none;padding:6px 14px;border-radius:99px;font-size:12px;font-weight:600;cursor:pointer;">${idx + 1 < questions.length ? "Next Question →" : "Finish & Resume Video"}</button></div>`;
+            expEl.innerHTML = `<strong>${
+              correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]}`
+            } · Solved in ${formatSolveBadge(solvedSec)}</strong>${
+              q.explanation ? ` — ${escapeHtml(q.explanation)}` : ""
+            }
+              <div style="margin-top:8px;"><button id="m100-next" style="background:#4A5D23;color:#fff;border:none;padding:6px 14px;border-radius:99px;font-size:12px;font-weight:600;cursor:pointer;">${
+                idx + 1 < questions.length ? "Next Question →" : "Finish & Resume Video"
+              }</button></div>`;
             const nextBtn = expEl.querySelector("#m100-next");
             if (nextBtn) {
               nextBtn.addEventListener("click", () => {
@@ -397,10 +894,16 @@
   async function initForCurrentVideo() {
     removeNonBlockingPill();
     const meta = getUniqueVideoMeta();
-    if (!meta) return;
+    if (!meta) {
+      removeSlidingPanel();
+      return;
+    }
+
     currentTimelineId = meta.timelineId;
     triggeredKeys = new Set();
     askedQuestionIds = new Set();
+    lastVideoTime = -1;
+    syncErrorMsg = "";
 
     const cls = await chrome.runtime.sendMessage({
       type: "CLASSIFY_TAB",
@@ -408,19 +911,21 @@
       title: meta.videoTitle,
     });
     if (cls && cls.settings) {
-      youtubeAutoGateEnabled = Boolean(cls.settings.youtubeAutoGate);
+      youtubeAutoGateEnabled = cls.settings.youtubeAutoGate !== false;
       mutedVideoIds = new Set(cls.settings.mutedVideoIds || []);
     }
 
     if (!cls || !cls.ok || !cls.verdict || !cls.verdict.isStudy) {
       activeMarkers = [];
       activeBank = null;
+      removeSlidingPanel();
       return;
     }
 
     if (IS_YOUTUBE && mutedVideoIds.has(meta.timelineId)) {
       activeMarkers = [];
       activeBank = null;
+      ensureSlidingPanelMounted();
       return;
     }
 
@@ -430,9 +935,19 @@
       videoTitle: meta.videoTitle,
     });
 
+    if (existing && !existing.ok && existing.error) {
+      syncErrorMsg = existing.error;
+    }
+
     activeBank = existing && existing.matchingBank ? existing.matchingBank : null;
-    if (existing && existing.timeline && Array.isArray(existing.timeline.markers) && existing.timeline.markers.length > 0) {
+    if (
+      existing &&
+      existing.timeline &&
+      Array.isArray(existing.timeline.markers) &&
+      existing.timeline.markers.length > 0
+    ) {
       activeMarkers = existing.timeline.markers;
+      ensureSlidingPanelMounted();
       return;
     }
 
@@ -463,59 +978,67 @@
         },
       });
     }
+
+    ensureSlidingPanelMounted();
   }
 
-  // Listen for live setting toggle updates from popup
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== "local") return;
     if (changes.youtubeAutoGate) {
-      youtubeAutoGateEnabled = Boolean(changes.youtubeAutoGate.newValue);
+      youtubeAutoGateEnabled = changes.youtubeAutoGate.newValue !== false;
+      renderSlidingPanelContent();
     }
     if (changes.mutedVideoIds && Array.isArray(changes.mutedVideoIds.newValue)) {
       mutedVideoIds = new Set(changes.mutedVideoIds.newValue);
     }
   });
 
+  // 1-second loop: SPA watch + accurate 1.0x–2.0x checkpoint crossing + live panel countdown
   setInterval(() => {
     if (window.location.href !== currentUrl) {
       currentUrl = window.location.href;
-      setTimeout(() => void initForCurrentVideo(), 2200);
+      if (!getUniqueVideoMeta()) {
+        removeSlidingPanel();
+      } else {
+        setTimeout(() => void initForCurrentVideo(), 1800);
+      }
     }
 
     const vid = document.querySelector("video");
-    if (!vid || vid.paused || gateOpen || !activeBank || activeMarkers.length === 0) return;
+    if (!vid) return;
+
+    if (panelOpen && panelTab === "timeline") {
+      // Refresh countdown softly without losing search focus
+      const searchEl = document.getElementById("m100-panel-search");
+      if (!searchEl || document.activeElement !== searchEl) {
+        renderSlidingPanelContent();
+      }
+    }
+
+    if (vid.paused || gateOpen || !activeBank || activeMarkers.length === 0) return;
     if (IS_YOUTUBE && mutedVideoIds.has(currentTimelineId)) return;
-    if (Date.now() - lastGateClosedAt < 20000) return;
+    if (Date.now() - lastGateClosedAt < 18000) return;
 
     const curTime = vid.currentTime;
-    const delta = curTime - lastVideoTime;
+    const prevTime = lastVideoTime < 0 ? curTime : lastVideoTime;
+    const delta = curTime - prevTime;
     lastVideoTime = curTime;
-    if (vid.seeking || delta < 0 || delta > 4.5) return;
+
+    // Rewind / manual seek guard (allows up to 2.0x speed safely!)
+    if (vid.seeking || delta < 0 || delta > 8) return;
 
     const now = Math.floor(curTime);
     for (const m of activeMarkers) {
+      if (m.timeSec <= 5) continue; // Skip 00:00 intro marker
       const key = `${currentTimelineId}:${m.timeSec}:${m.subtopic}`;
-      if (!triggeredKeys.has(key) && now >= m.timeSec && now <= m.timeSec + 3) {
+      const crossed = prevTime < m.timeSec && curTime >= m.timeSec;
+      const inWindow = now >= m.timeSec && now <= m.timeSec + 6;
+      if (!triggeredKeys.has(key) && (crossed || inWindow)) {
         triggeredKeys.add(key);
-        const allFresh = (activeBank.questions || []).filter((q) => !askedQuestionIds.has(q.id));
-        const subQs = allFresh
-          .filter((q) => (q.subtopic || "").toLowerCase() === (m.subtopic || "").toLowerCase())
-          .slice(0, 10);
-        const fuzzyQs =
-          subQs.length > 0
-            ? subQs
-            : allFresh
-                .filter(
-                  (q) =>
-                    (q.subtopic || "").toLowerCase().includes((m.subtopic || "").toLowerCase()) ||
-                    (m.subtopic || "").toLowerCase().includes((q.subtopic || "").toLowerCase())
-                )
-                .slice(0, 10);
-        const pool = fuzzyQs.length > 0 ? fuzzyQs : allFresh.slice(0, 5);
+        const pool = pickQuestionsForSubtopic(m.subtopic, 5);
         if (pool.length > 0) {
           pool.forEach((q) => askedQuestionIds.add(q.id));
           if (IS_YOUTUBE && !youtubeAutoGateEnabled) {
-            // Non-blocking YouTube mode: show tiny optional pill without pausing or blocking!
             showNonBlockingYouTubePill(m.subtopic, pool, vid);
           } else {
             showQuizGateOverlay(m.subtopic, pool, vid);
@@ -524,5 +1047,5 @@
         break;
       }
     }
-  }, 1500);
+  }, 1000);
 })();

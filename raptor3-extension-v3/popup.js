@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const ytGateHint = document.getElementById("ytGateHint");
 
   let ytFocusBlocker = true;
-  let ytAutoGate = false;
+  let ytAutoGate = true;
 
   function renderFocusToggle(enabled) {
     ytFocusBlocker = Boolean(enabled);
@@ -29,8 +29,8 @@ document.addEventListener("DOMContentLoaded", async () => {
     ytGateToggle.textContent = ytAutoGate ? "ON" : "OFF";
     ytGateToggle.className = ytAutoGate ? "toggle-btn on" : "toggle-btn";
     ytGateHint.textContent = ytAutoGate
-      ? "ON — Auto-opens quiz on NEET YouTube lectures (Skip always available)."
-      : "OFF — Never pauses One-Shot videos; optional pill only.";
+      ? "ON — Auto-pauses & asks NEET questions at checkpoints (Skip always available)."
+      : "OFF — Never pauses video; shows optional practice pill + Sliding Panel.";
   }
 
   const stored = await chrome.storage.local.get(["raptorSyncKey", "ytFocusBlocker"]);
@@ -41,7 +41,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   const res = await chrome.runtime.sendMessage({ type: "GET_POPUP_STATE" });
   if (res && res.ok) {
-    renderYtToggle(Boolean(res.settings && res.settings.youtubeAutoGate));
+    renderYtToggle(res.settings ? res.settings.youtubeAutoGate !== false : true);
 
     const mt = res.multiTab;
     if (mt.mode === "STUDY_ACTIVE") {
@@ -61,9 +61,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     if (res.lastTimeline && res.lastTimeline.timelineId) {
+      const qCount = res.lastTimeline.bankQuestionsCount || 0;
+      const chap = res.lastTimeline.chapter ? ` · ${res.lastTimeline.chapter} (${qCount} Qs)` : "";
       timelineInfo.textContent = `${res.lastTimeline.timelineId} · ${
         res.lastTimeline.markersCount || 0
-      } checkpoints synced permanently`;
+      } checkpoints synced${chap}`;
     }
   }
 
