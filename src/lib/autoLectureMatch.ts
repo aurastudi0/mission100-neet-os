@@ -120,6 +120,10 @@ const STOPWORDS = new Set([
   "part", "ch", "chapter", "yakeen", "neet", "pw", "live", "recorded",
   "past", "oxisome", "downloads", "videos", "users", "d", "c", "e", "g",
   "no", "dpp", "batch", "schedule", "details", "youtube", "stream", "testuk",
+  "basic", "basics", "concept", "concepts", "advance", "advanced", "all",
+  "one", "shot", "oneshot", "pyq", "pyqs", "complete", "full", "revision",
+  "crash", "course", "marathon", "series", "most", "important", "questions",
+  "ncert", "line", "by", "best", "new", "latest", "2025", "2026", "2027",
 ]);
 
 function normalizeText(raw: string): string {
@@ -136,10 +140,18 @@ function tokenize(raw: string): string[] {
     .filter((w) => w.length >= 2 && !STOPWORDS.has(w) && !/^\d+$/.test(w));
 }
 
+function stripYouTubeNotifPrefix(raw: string): string {
+  return (raw || "").replace(/^\(\d+\)\s*/, "").trim();
+}
+
 function extractLectureNumber(title: string, folderPath?: string): number | null {
-  const combined = `${folderPath || ""} ${title}`;
+  const cleanTitle = stripYouTubeNotifPrefix(title);
+  if (/one\s*shot|oneshot/i.test(cleanTitle)) return null;
+  const combined = `${folderPath || ""} ${cleanTitle}`
+    .replace(/\bclass\s*1[12](?:th)?\b/gi, " ")
+    .replace(/\bneet\s*202\d\b/gi, " ");
   const patterns = [
-    /(?:lecture|lec|class|part|ep|l)[\s\-_#:.]*0*(\d{1,2})\b/i,
+    /(?:lecture|lec|part|ep|l)[\s\-_#:.]*0*(\d{1,2})\b/i,
     /[a-z]{1,4}[\-_]0*(\d{1,2})(?:\.[a-z0-9]+)?\b/i,
     /\b0*(\d{1,2})\s*(?:\||-|:)\s*/i,
   ];
@@ -191,7 +203,13 @@ function cleanDisplayChapter(title: string, folderPath?: string): string {
       return `${meaningful[0]} · ${title.replace(/\.(mp4|mkv|avi|webm|mov)$/i, "")}`.slice(0, 110);
     }
   }
-  return title.replace(/\.(mp4|mkv|avi|webm|mov)$/i, "").trim().slice(0, 110) || "Live Study Session";
+  return (
+    stripYouTubeNotifPrefix(title)
+      .replace(/\.(mp4|mkv|avi|webm|mov)$/i, "")
+      .replace(/\s*-\s*YouTube$/i, "")
+      .trim()
+      .slice(0, 110) || "Live Study Session"
+  );
 }
 
 function stableHash(input: string): string {
@@ -208,6 +226,13 @@ function stableHash(input: string): string {
 }
 
 function scoreLecture(lec: ScheduleLecture, tokens: string[], lecNum: number | null, detectedSubj: string): number {
+  if (detectedSubj !== "Self Study") {
+    const detFirst = detectedSubj.split(" ")[0].toLowerCase();
+    const lecSub = lec.sub_subject.toLowerCase();
+    if (!lecSub.includes(detFirst)) {
+      return 0;
+    }
+  }
   const lecTokens = new Set(tokenize(`${lec.sub_subject} ${lec.chapter} ${lec.topic || ""}`));
   if (lecTokens.size === 0 || tokens.length === 0) return 0;
 
