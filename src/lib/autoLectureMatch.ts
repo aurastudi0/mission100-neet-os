@@ -27,39 +27,39 @@ export interface IncomingActiveSession {
 
 const SONG_OR_NON_STUDY_PATTERNS: RegExp[] = [
   /coke\s*studio/i,
-  /dewana/i,
+  /\bdewana\b/i,
   /official\s*(music\s*)?video/i,
-  /full\s*song/i,
-  /audio\s*song/i,
-  /lyrical/i,
-  /jukebox/i,
-  /lo[\s-]?fi/i,
-  /chill\s*beats/i,
-  /remix/i,
-  /mashup/i,
-  /status\s*video/i,
-  /bollywood\s*song/i,
-  /bengali\s*song/i,
-  /rabindra\s*sangeet/i,
-  /arijit/i,
-  /shreya\s*ghoshal/i,
-  /standup/i,
-  /comedy/i,
-  /prank/i,
-  /vlog/i,
-  /gaming/i,
-  /bgmi/i,
-  /valorant/i,
-  /trailer/i,
-  /teaser/i,
-  /podcast/i,
-  /music\s*video/i,
-  /season\s*\d+.*\|/i,
-  /fuad\s*x/i,
+  /\bfull\s*song\b/i,
+  /\baudio\s*song\b/i,
+  /\blyrical\b/i,
+  /\bjukebox\b/i,
+  /\blo[\s-]?fi\b/i,
+  /\bchill\s*beats\b/i,
+  /\bremix\b/i,
+  /\bmashup\b/i,
+  /\bstatus\s*video\b/i,
+  /\bbollywood\s*song\b/i,
+  /\bbengali\s*song\b/i,
+  /\brabindra\s*sangeet\b/i,
+  /\barijit\b/i,
+  /\bshreya\s*ghoshal\b/i,
+  /\bstandup\b/i,
+  /\bcomedy\b/i,
+  /\bprank\b/i,
+  /\bvlog\b/i,
+  /\bgaming\b/i,
+  /\bbgmi\b/i,
+  /\bvalorant\b/i,
+  /\btrailer\b/i,
+  /\bteaser\b/i,
+  /\bpodcast\b/i,
+  /\bmusic\s*video\b/i,
+  /\bseason\s*\d+\b.*\|/i,
+  /\bfuad\s*x\b/i,
 ];
 
 const POSITIVE_STUDY_PATTERN =
-  /neet|yakeen|physics\s*wallah|pw|ncert|one\s*shot|oneshot|lecture|lec|class\s*1[12]|pyq|dpp|physics|chemistry|biology|botany|zoology|organic|inorganic|kinematics|thermodynamics|electrostat|magnetism|optics|genetics|physiology|body\s*fluid|circulation|breathing|excretory|neural|locomotion|biomolecule|hydrocarbon|isomerism|aldehyde|mr\s*sir|pankaj\s*sir|amit\s*mahajan|tarun\s*sir|samapti|alakh|vedstudy|stream\.testuk\.org/i;
+  /neet|yakeen|physics\s*wallah|\bpw\b|ncert|one\s*shot|oneshot|lecture|\blec\b|class\s*1[12]|pyq|dpp|physics|chemistry|biology|botany|zoology|organic|inorganic|kinematics|thermodynamics|electrostat|capacit|magnetism|optics|genetics|physiology|body\s*fluid|circulation|breathing|excretory|neural|locomotion|biomolecule|hydrocarbon|isomerism|aldehyde|mr\s*sir|pankaj\s*sir|amit\s*mahajan|tarun\s*sir|samapti|alakh|vedstudy|stream\.testuk\.org/i;
 
 export function isNonStudyOrSongSession(title: string, videoUrl?: string): boolean {
   const t = (title || "").trim();
@@ -92,7 +92,7 @@ export interface MatchedLectureResult {
 const ALL_LECTURES: ScheduleLecture[] = Array.isArray(
   (scheduleData as { lectures?: ScheduleLecture[] }).lectures
 )
-  ? ((scheduleData as { lectures: ScheduleLecture[] }).lectures)
+  ? (scheduleData as { lectures: ScheduleLecture[] }).lectures
   : [];
 
 const ABBREVIATIONS: Array<[RegExp, string]> = [
@@ -124,7 +124,8 @@ const STOPWORDS = new Set([
   "basic", "basics", "concept", "concepts", "advance", "advanced", "all",
   "one", "shot", "oneshot", "pyq", "pyqs", "complete", "full", "revision",
   "crash", "course", "marathon", "series", "most", "important", "questions",
-  "ncert", "line", "by", "best", "new", "latest", "2025", "2026", "2027",
+  "ncert", "line", "best", "new", "latest", "2025", "2026", "2027",
+  "introduction", "intro", "sir", "maam", "mam", "only",
 ]);
 
 function normalizeText(raw: string): string {
@@ -183,7 +184,7 @@ function detectSubject(combined: string): string {
   if (/physical chem|mole|atomic structure|thermodynamics|equilibrium|redox|solutions|kinetics|electrochem/.test(low)) {
     return "Physical Chemistry";
   }
-  if (/physics|motion|kinematics|newton|gravitation|rotational|optics|wave|current|magnet|semiconductor|electrostat/.test(low)) {
+  if (/physics|motion|kinematics|newton|gravitation|rotational|optics|wave|current|magnet|semiconductor|electrostat|capacit|thermal\s*propert|work.*energy.*power/.test(low)) {
     return "Physics";
   }
   return "Self Study";
@@ -208,6 +209,7 @@ function cleanDisplayChapter(title: string, folderPath?: string): string {
     stripYouTubeNotifPrefix(title)
       .replace(/\.(mp4|mkv|avi|webm|mov)$/i, "")
       .replace(/\s*-\s*YouTube$/i, "")
+      .replace(/\s*\|\|\s*NO\s*DPP\s*$/i, "")
       .trim()
       .slice(0, 110) || "Live Study Session"
   );
@@ -226,7 +228,13 @@ function stableHash(input: string): string {
   return `${h1.toString(36)}${h2.toString(36)}`.replace(/[^a-z0-9]/gi, "").slice(0, 12).toUpperCase();
 }
 
-function scoreLecture(lec: ScheduleLecture, tokens: string[], lecNum: number | null, detectedSubj: string): number {
+function scoreLecture(
+  lec: ScheduleLecture,
+  uniqueVideoTokens: string[],
+  lecNum: number | null,
+  detectedSubj: string
+): number {
+  // 1. Strict subject isolation when subject is known
   if (detectedSubj !== "Self Study") {
     const detFirst = detectedSubj.split(" ")[0].toLowerCase();
     const lecSub = lec.sub_subject.toLowerCase();
@@ -234,31 +242,63 @@ function scoreLecture(lec: ScheduleLecture, tokens: string[], lecNum: number | n
       return 0;
     }
   }
-  const lecTokens = new Set(tokenize(`${lec.sub_subject} ${lec.chapter} ${lec.topic || ""}`));
-  if (lecTokens.size === 0 || tokens.length === 0) return 0;
 
-  let overlap = 0;
-  for (const t of tokens) {
-    if (lecTokens.has(t)) {
-      overlap += 2;
-    } else {
-      for (const lt of lecTokens) {
-        if (lt.length >= 4 && t.length >= 4 && (lt.startsWith(t) || t.startsWith(lt))) {
-          overlap += 1.5;
+  // 2. Match strictly against lec.chapter tokens (NEVER lec.sub_subject alone)
+  const chapterTokens = Array.from(new Set(tokenize(lec.chapter)));
+  if (chapterTokens.length === 0 || uniqueVideoTokens.length === 0) return 0;
+
+  const videoSet = new Set(uniqueVideoTokens);
+  let matchedChapterCount = 0;
+  let chapterPoints = 0;
+
+  for (const ct of chapterTokens) {
+    if (videoSet.has(ct)) {
+      matchedChapterCount += 1;
+      chapterPoints += 3;
+    } else if (ct.length >= 5) {
+      let prefixMatched = false;
+      for (const vt of uniqueVideoTokens) {
+        if (vt.length >= 5 && (ct.startsWith(vt) || vt.startsWith(ct))) {
+          prefixMatched = true;
           break;
         }
       }
+      if (prefixMatched) {
+        matchedChapterCount += 1;
+        chapterPoints += 2.2;
+      }
     }
   }
-  if (overlap < 2) return 0;
 
-  let score = overlap;
+  // 3. Hard coverage gate: prevents single-word false matches (e.g., "Energy" matching "Work, energy and power")
+  if (chapterTokens.length === 1) {
+    if (matchedChapterCount < 1) return 0;
+  } else {
+    const coverage = matchedChapterCount / chapterTokens.length;
+    if (matchedChapterCount < 2 || coverage < 0.5) {
+      return 0;
+    }
+  }
+
+  let score = chapterPoints;
+
+  // 4. Optional small topic tie-breaker (only after chapter hard gate passes)
+  if (lec.topic) {
+    const topicTokens = Array.from(new Set(tokenize(lec.topic)));
+    let topicHits = 0;
+    for (const tt of topicTokens) {
+      if (videoSet.has(tt)) topicHits += 1;
+    }
+    score += Math.min(1.5, topicHits * 0.5);
+  }
+
   if (
     detectedSubj !== "Self Study" &&
     lec.sub_subject.toLowerCase().includes(detectedSubj.split(" ")[0].toLowerCase())
   ) {
     score += 2.5;
   }
+
   const parsedLecNo = parseInt(String(lec.lecture_no), 10);
   if (lecNum !== null && Number.isFinite(parsedLecNo)) {
     if (parsedLecNo === lecNum) score += 5;
@@ -282,63 +322,67 @@ export function matchActiveSessionToLecture(
   if (session.ended) progressPct = 100;
   const completed = Boolean(session.ended) || progressPct >= 90;
 
-  const combined = `${session.folderPath || ""} ${session.title || ""}`.trim();
-  const tokens = tokenize(combined);
-  const lecNum = extractLectureNumber(session.title || "", session.folderPath);
+  const rawTitle = stripYouTubeNotifPrefix(session.title || "");
+  const isOneShot = /one\s*shot|oneshot/i.test(rawTitle);
+  const combined = `${session.folderPath || ""} ${rawTitle}`.trim();
+  const uniqueTokens = Array.from(new Set(tokenize(combined)));
+  const lecNum = extractLectureNumber(rawTitle, session.folderPath);
   const detectedSubj = detectSubject(combined);
 
-  // 1. Check today's scheduled lectures first
-  let bestToday: { lec: ScheduleLecture; score: number } | null = null;
-  for (const lec of ALL_LECTURES) {
-    if (lec.date !== todayIST) continue;
-    const s = scoreLecture(lec, tokens, lecNum, detectedSubj);
-    if (s >= 4 && (!bestToday || s > bestToday.score)) {
-      bestToday = { lec, score: s };
+  // 1. Check today's scheduled lectures first (skip for One-Shot videos so they keep exact One-Shot title)
+  if (!isOneShot) {
+    let bestToday: { lec: ScheduleLecture; score: number } | null = null;
+    for (const lec of ALL_LECTURES) {
+      if (lec.date !== todayIST) continue;
+      const s = scoreLecture(lec, uniqueTokens, lecNum, detectedSubj);
+      if (s >= 5 && (!bestToday || s > bestToday.score)) {
+        bestToday = { lec, score: s };
+      }
+    }
+    if (bestToday) {
+      return {
+        kind: "today_scheduled",
+        lectureId: bestToday.lec.id,
+        slideLectureId: bestToday.lec.id,
+        subject: bestToday.lec.sub_subject,
+        chapter: bestToday.lec.chapter,
+        lectureNo: String(bestToday.lec.lecture_no),
+        isBacklog: Boolean(bestToday.lec.is_backlog),
+        progressPct,
+        currentSec,
+        durationSec,
+        completed,
+      };
+    }
+
+    // 2. Check all backlog lectures across schedule (strict chapter coverage gate prevents false matches)
+    let bestBacklog: { lec: ScheduleLecture; score: number } | null = null;
+    for (const lec of ALL_LECTURES) {
+      if (!lec.is_backlog) continue;
+      const s = scoreLecture(lec, uniqueTokens, lecNum, detectedSubj);
+      if (s >= 6 && (!bestBacklog || s > bestBacklog.score)) {
+        bestBacklog = { lec, score: s };
+      }
+    }
+    if (bestBacklog) {
+      return {
+        kind: "backlog",
+        lectureId: bestBacklog.lec.id,
+        slideLectureId: `AUTOBK-${bestBacklog.lec.id}`,
+        subject: bestBacklog.lec.sub_subject,
+        chapter: `${bestBacklog.lec.chapter} (Backlog L${bestBacklog.lec.lecture_no})`,
+        lectureNo: String(bestBacklog.lec.lecture_no),
+        isBacklog: true,
+        progressPct,
+        currentSec,
+        durationSec,
+        completed,
+      };
     }
   }
-  if (bestToday) {
-    return {
-      kind: "today_scheduled",
-      lectureId: bestToday.lec.id,
-      slideLectureId: bestToday.lec.id,
-      subject: bestToday.lec.sub_subject,
-      chapter: bestToday.lec.chapter,
-      lectureNo: String(bestToday.lec.lecture_no),
-      isBacklog: Boolean(bestToday.lec.is_backlog),
-      progressPct,
-      currentSec,
-      durationSec,
-      completed,
-    };
-  }
 
-  // 2. Check all 324 backlog lectures across schedule
-  let bestBacklog: { lec: ScheduleLecture; score: number } | null = null;
-  for (const lec of ALL_LECTURES) {
-    if (!lec.is_backlog) continue;
-    const s = scoreLecture(lec, tokens, lecNum, detectedSubj);
-    if (s >= 5 && (!bestBacklog || s > bestBacklog.score)) {
-      bestBacklog = { lec, score: s };
-    }
-  }
-  if (bestBacklog) {
-    return {
-      kind: "backlog",
-      lectureId: bestBacklog.lec.id,
-      slideLectureId: `AUTOBK-${bestBacklog.lec.id}`,
-      subject: bestBacklog.lec.sub_subject,
-      chapter: `${bestBacklog.lec.chapter} (Backlog L${bestBacklog.lec.lecture_no})`,
-      lectureNo: String(bestBacklog.lec.lecture_no),
-      isBacklog: true,
-      progressPct,
-      currentSec,
-      durationSec,
-      completed,
-    };
-  }
-
-  // 3. Brand-new unscheduled lecture -> auto-create Today Slide
-  const cleanTitle = cleanDisplayChapter(session.title || "Live Lecture", session.folderPath);
+  // 3. Brand-new, One-Shot, or upcoming non-backlog lecture -> auto-create Today Slide with exact real title
+  const cleanTitle = cleanDisplayChapter(rawTitle || "Live Lecture", session.folderPath);
   const autoId = `AUTO-${stableHash(`${todayIST}:${cleanTitle.toLowerCase()}`)}`;
   return {
     kind: "new_slide",
