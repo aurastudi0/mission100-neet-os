@@ -429,10 +429,20 @@ export async function POST(req: NextRequest) {
       const prevProg =
         nextState.telemetry.lectureProgress?.[autoMatched.lectureId] ??
         nextState.telemetry.lectureProgress?.[autoMatched.slideLectureId];
-      const mergedPct = Math.max(prevProg?.progressPct || 0, autoMatched.progressPct);
-      const isNowDone = Boolean(prevProg?.completed) || autoMatched.completed || mergedPct >= 90;
-      let thumbnailKey = prevProg?.thumbnailKey;
-      let thumbnailUrl = prevProg?.thumbnailUrl || body.activeSession.thumbnailUrl;
+      const isDifferentVideo = Boolean(
+        (ytId && prevProg?.videoId && ytId !== prevProg.videoId) ||
+        (!ytId && body.activeSession.videoUrl && prevProg?.videoUrl && body.activeSession.videoUrl !== prevProg.videoUrl)
+      );
+      const mergedPct = isDifferentVideo
+        ? autoMatched.progressPct
+        : Math.max(prevProg?.progressPct || 0, autoMatched.progressPct);
+      const isNowDone = isDifferentVideo
+        ? autoMatched.completed || mergedPct >= 90
+        : Boolean(prevProg?.completed) || autoMatched.completed || mergedPct >= 90;
+      let thumbnailKey = isDifferentVideo ? undefined : prevProg?.thumbnailKey;
+      let thumbnailUrl = isDifferentVideo
+        ? body.activeSession.thumbnailUrl
+        : prevProg?.thumbnailUrl || body.activeSession.thumbnailUrl;
 
       const thumbB64 = body.activeSession.thumbnailBase64;
       if (!thumbnailKey && (ytId || thumbnailUrl || thumbB64)) {
@@ -453,8 +463,12 @@ export async function POST(req: NextRequest) {
         subject: autoMatched.subject,
         mode: body.activeSession.mode === "offline" ? "offline" : "online",
         progressPct: isNowDone ? 100 : mergedPct,
-        currentSec: Math.max(prevProg?.currentSec || 0, autoMatched.currentSec),
-        durationSec: Math.max(prevProg?.durationSec || 0, autoMatched.durationSec),
+        currentSec: isDifferentVideo
+          ? autoMatched.currentSec
+          : Math.max(prevProg?.currentSec || 0, autoMatched.currentSec),
+        durationSec: isDifferentVideo
+          ? autoMatched.durationSec
+          : Math.max(prevProg?.durationSec || 0, autoMatched.durationSec),
         isBacklog: autoMatched.isBacklog,
         completed: isNowDone,
         thumbnailKey,

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Mission 100 · YouTube Focus Blocker & Sliding Quiz OS v3.6",
-  "version": "4.1.0",
+  "name": "Mission 100 \u00b7 YouTube Focus Blocker & Sliding Quiz OS v3.6",
+  "version": "4.2.0",
   "description": "YouTube Search-Only Distraction Blocker + Sliding Timeline & Quick Quiz Panel + Auto-Pause In-Class Quiz Gate with Per-Question Timer.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -9,7 +9,11 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "tabs", "activeTab"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "activeTab"
+  ],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://stream.testuk.org/*",
@@ -30,7 +34,9 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["icons/icon.svg"],
+      "resources": [
+        "icons/icon.svg"
+      ],
       "matches": [
         "https://www.youtube.com/*",
         "https://stream.testuk.org/*"
@@ -39,8 +45,12 @@
   ],
   "content_scripts": [
     {
-      "matches": ["https://www.youtube.com/*"],
-      "js": ["focus-blocker.js"],
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "focus-blocker.js"
+      ],
       "run_at": "document_start"
     },
     {
@@ -48,7 +58,9 @@
         "https://www.youtube.com/*",
         "https://stream.testuk.org/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

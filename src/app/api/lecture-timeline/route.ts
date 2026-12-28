@@ -268,6 +268,7 @@ interface PostTimelineBody {
   subject?: string;
   chapter?: string;
   durationSec?: number;
+  replaceMarkers?: boolean;
   markers?: Array<{
     id?: string;
     timeSec?: number;
@@ -337,10 +338,12 @@ export async function POST(req: NextRequest) {
           .filter((x): x is TimelineMarker => x !== null)
       : [];
 
-    // Merge permanently: never delete previously saved markers unless exact timestamp/subtopic matches
+    // Merge permanently unless explicit replaceMarkers=true (e.g. user deleted a stray timestamp)
     const mergedMap = new Map<string, TimelineMarker>();
-    for (const oldM of existing?.markers ?? []) {
-      mergedMap.set(`${Math.round(oldM.timeSec / 15)}:${oldM.subtopic.toLowerCase()}`, oldM);
+    if (!body.replaceMarkers) {
+      for (const oldM of existing?.markers ?? []) {
+        mergedMap.set(`${Math.round(oldM.timeSec / 15)}:${oldM.subtopic.toLowerCase()}`, oldM);
+      }
     }
     for (const newM of incomingMarkers) {
       mergedMap.set(`${Math.round(newM.timeSec / 15)}:${newM.subtopic.toLowerCase()}`, newM);

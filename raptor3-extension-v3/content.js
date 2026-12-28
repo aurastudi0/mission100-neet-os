@@ -639,6 +639,9 @@
                     };color:#FFFFFF;border:none;border-radius:99px;padding:4px 9px;font-size:10px;font-weight:700;cursor:pointer;flex-shrink:0;">
                       ${done ? "✓ Again" : "Quiz"}
                     </button>
+                    <button data-del-sec="${m.timeSec}" data-del-sub="${escapeHtml(
+                      m.subtopic
+                    )}" title="Remove timestamp" style="background:transparent;color:#9CA3AF;border:1px solid #E6E4DC;border-radius:99px;width:20px;height:20px;line-height:18px;text-align:center;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0;padding:0;">×</button>
                   </div>
                 `;
               })
@@ -913,6 +916,32 @@
           } else {
             panelTab = "quiz";
             renderSlidingPanelContent();
+          }
+        });
+      });
+
+      panel.querySelectorAll("[data-del-sec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const delSec = Number(btn.getAttribute("data-del-sec") || "-1");
+          const delSub = btn.getAttribute("data-del-sub") || "";
+          activeMarkers = activeMarkers.filter(
+            (m) => !(m.timeSec === delSec && (m.subtopic || "") === delSub)
+          );
+          renderSlidingPanelContent();
+          if (currentVideoMeta) {
+            const vidEl = document.querySelector("video");
+            const durSec = vidEl && Number.isFinite(vidEl.duration) ? Math.round(vidEl.duration) : 0;
+            void chrome.runtime.sendMessage({
+              type: "SAVE_PERMANENT_TIMELINE",
+              payload: {
+                ...currentVideoMeta,
+                subject: activeBank ? activeBank.subject : "General",
+                chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+                durationSec: durSec,
+                replaceMarkers: true,
+                markers: activeMarkers,
+              },
+            });
           }
         });
       });
@@ -1345,6 +1374,13 @@
     }
 
     currentTimelineId = meta.timelineId;
+    activeMarkers = [];
+    activeBank = null;
+    lastDetectedSubtopic = "";
+    savedVedstudyRealTimelineFor = "";
+    sentThumbnailForVideoKey = "";
+    lastAudioAnalyzeAt = 0;
+    liveAudioStatus = "🎙️ Ready — Gemini AI will detect topic from board + voice";
     triggeredKeys = new Set();
     askedQuestionIds = new Set();
     lastVideoTime = -1;
@@ -1448,9 +1484,18 @@
   setInterval(() => {
     if (window.location.href !== currentUrl) {
       currentUrl = window.location.href;
+      activeMarkers = [];
+      activeBank = null;
+      currentVideoMeta = null;
+      lastDetectedSubtopic = "";
+      savedVedstudyRealTimelineFor = "";
+      sentThumbnailForVideoKey = "";
+      lastAudioAnalyzeAt = 0;
+      liveAudioStatus = "🎙️ Ready — Gemini AI will detect topic from board + voice";
       if (!getUniqueVideoMeta()) {
         removeSlidingPanel();
       } else {
+        renderSlidingPanelContent();
         setTimeout(() => void initForCurrentVideo(), 1800);
       }
     }

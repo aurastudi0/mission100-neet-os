@@ -78,7 +78,28 @@ interface AutoTimelineApiResponse {
 
 const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2] as const;
-const AUDIO_CHUNK_MS = 90 * 1000; // 90s silent background audio chunk for fast live detection
+const AUDIO_CHUNK_MS = 18 * 1000; // 18s fast multimodal loop (8s audio + live 640px board frame)
+const AUDIO_RECORD_MS = 8 * 1000;
+const NO_BANK_VALUE = "__AUTO_AI__";
+
+function captureOfflineBoardFrame(vid: HTMLVideoElement | null): string {
+  if (!vid || vid.videoWidth <= 0 || vid.videoHeight <= 0) return "";
+  try {
+    const w = 640;
+    const h = Math.max(240, Math.round((vid.videoHeight / vid.videoWidth) * w));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return "";
+    ctx.drawImage(vid, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.65);
+    const idx = dataUrl.indexOf(",");
+    return idx >= 0 ? dataUrl.slice(idx + 1) : "";
+  } catch {
+    return "";
+  }
+}
 
 export function StudyPlayerStudio({
   todayLectures,
@@ -117,17 +138,18 @@ export function StudyPlayerStudio({
     ? makeChapterBankId(activeLecture.subject, activeLecture.chapter)
     : "";
 
-  const [manualBankId, setManualBankId] = useState<string>("");
+  const [manualBankId, setManualBankId] = useState<string>(NO_BANK_VALUE);
 
   const activeBankId = useMemo(() => {
+    if (manualBankId === NO_BANK_VALUE) return "";
     if (manualBankId && banksById[manualBankId]?.questions.length) {
       return manualBankId;
     }
     if (lectureBankId && banksById[lectureBankId]?.questions.length) {
       return lectureBankId;
     }
-    return populatedBanks[0]?.bankId || lectureBankId;
-  }, [manualBankId, lectureBankId, banksById, populatedBanks]);
+    return "";
+  }, [manualBankId, lectureBankId, banksById]);
 
   const activeBank = activeBankId ? banksById[activeBankId] ?? null : null;
 
@@ -260,43 +282,31 @@ export function StudyPlayerStudio({
     };
   }, [videoUrl]);
 
-  // Compute Effective Markers:
-  // Layer 1: Saved Timeline (Cached Forever!)
-  // Layer 3: Automatic Equal-Split Checkpoints across Question Bank Sub-Topics (Zero Button!)
+  // Compute Effective Markers: ONLY real AI-detected or permanently saved markers!
+  // Never inject fake 20-subtopic evenly-spaced timestamps from an unrelated Q-Bank!
   const effectiveMarkers = useMemo<TimelineMarker[]>(() => {
     if (savedTimeline && savedTimeline.markers.length > 0) {
-      return enforceNonOverlappingMarkers(savedTimeline.markers, 45);
+      return enforceNonOverlappingMarkers(savedTimeline.markers, 20);
     }
-    if (durationSec <= 60 || bankSubtopics.length === 0) return [];
-    const n = bankSubtopics.length;
-    return bankSubtopics.map((subtopic, idx) => {
-      const frac = Math.min(0.95, ((idx + 1) / (n + 0.15)));
-      return {
-        id: `auto_${idx}_${subtopic}`,
-        timeSec: Math.round(durationSec * frac),
-        subtopic,
-        source: "auto_split",
-        createdAt: "",
-      };
-    });
-  }, [savedTimeline, durationSec, bankSubtopics]);
+    return [];
+  }, [savedTimeline]);
 
   useEffect(() => {
     if (savedTimeline && savedTimeline.markers.length > 0) {
       setAiModeBadge("cached");
       setAiStatus(
-        `Cached Timeline Loaded (${savedTimeline.markers.length} topics) — Zero AI needed!`
+        `Live AI Timeline Active (${savedTimeline.markers.length} real topics saved)`
       );
-    } else if (bankSubtopics.length === 0) {
-      setAiModeBadge("auto_split");
-      setAiStatus("Add questions to this chapter's Question Bank to enable auto-quiz checkpoints.");
+    } else if (videoUrl) {
+      setAiModeBadge("ai_listening");
+      setAiStatus(
+        "🎙️ Gemini AI (Board + Voice) Ready — Play video to auto-create real timestamps every ~18s!"
+      );
     } else {
       setAiModeBadge("auto_split");
-      setAiStatus(
-        `Zero-Button Auto-Sync Active (${bankSubtopics.length} sub-topics from Question Bank)`
-      );
+      setAiStatus("Ready — Load local .mp4/.webm to start live AI Board + Audio timeline");
     }
-  }, [savedTimeline, bankSubtopics.length]);
+  }, [savedTimeline, videoUrl]);
 
   const openQuizGateForSubtopic = useCallback(
     (subtopic: string) => {
@@ -345,32 +355,51 @@ export function StudyPlayerStudio({
     [activeBank, paceMode]
   );
 
-  // Layer 2: Silent Background Audio Chunk Scanner (Zero Button Press!)
-  const sendAudioChunkToAi = useCallback(
-    async (blob: Blob) => {
-      if (!activeLecture || bankSubtopics.length === 0 || blob.size < 2000) return;
+  // Layer 2: Fast Multimodal Board Frame + 8s Audio AI Scanner (Works with OR without Q-Bank!)
+  const sendMultimodalChunkToAi = useCallback(
+    async (blob: Blob | null) => {
+      const vid = videoRef.current;
+      if (!vid || vid.paused) return;
       try {
-        const base64 = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const s = typeof reader.result === "string" ? reader.result : "";
-            const i = s.indexOf(",");
-            resolve(i >= 0 ? s.slice(i + 1) : s);
-          };
-          reader.readAsDataURL(blob);
-        });
+        const frameBase64 = captureOfflineBoardFrame(vid);
+        let audioBase64 = "";
+        if (blob && blob.size >= 1500) {
+          audioBase64 = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const s = typeof reader.result === "string" ? reader.result : "";
+              const i = s.indexOf(",");
+              resolve(i >= 0 ? s.slice(i + 1) : s);
+            };
+            reader.readAsDataURL(blob);
+          });
+        }
+        if (!frameBase64 && !audioBase64) return;
 
-        const covered = (savedTimeline?.markers ?? []).map((m) => m.subtopic);
-        const nowSec = Math.round(videoRef.current?.currentTime || 0);
+        const existingMarkers = savedTimeline?.markers ?? [];
+        const covered = existingMarkers.map((m) => m.subtopic);
+        const nowSec = Math.round(vid.currentTime || 0);
+        const cleanTitle = videoFileName
+          ? videoFileName.replace(/\.[^.]+$/, "")
+          : activeLecture?.chapter || "NEET Lecture";
+
+        setAiModeBadge("ai_listening");
+        setAiStatus(
+          frameBase64
+            ? "👁️ Gemini AI reading blackboard + teacher voice..."
+            : "🎙️ Gemini AI listening to teacher..."
+        );
 
         const res = await fetch("/api/auto-timeline", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            audioBase64: base64,
-            mimeType: blob.type || "audio/webm",
-            chapter: activeLecture.chapter,
-            subject: activeLecture.subject,
+            audioBase64: audioBase64 || undefined,
+            frameBase64: frameBase64 || undefined,
+            mimeType: blob?.type || "audio/webm",
+            videoTitle: cleanTitle,
+            chapter: activeBank ? activeBank.chapter : cleanTitle,
+            subject: activeBank ? activeBank.subject : "General",
             subtopics: bankSubtopics,
             currentSec: nowSec,
             alreadyCoveredSubtopics: covered,
@@ -379,44 +408,60 @@ export function StudyPlayerStudio({
         const json = (await res.json()) as AutoTimelineApiResponse;
         if (json.mode === "gemini") {
           setAiModeBadge("ai_listening");
-          if (json.detectedSubtopic) {
+          const detected = String(json.detectedSubtopic || "").trim();
+          if (detected) {
             setAiStatus(
-              `AI Listening: "${json.detectedSubtopic}"${json.summary ? ` — ${json.summary}` : ""}`
+              `✓ AI Detected: "${detected}"${json.summary ? ` — ${json.summary}` : ""}`
             );
-          }
-          if (json.detectedSubtopic && json.topicFinished && !covered.includes(json.detectedSubtopic)) {
-            const newMarker: TimelineMarker = {
-              id: createMarkerId(),
-              timeSec: nowSec,
-              subtopic: json.detectedSubtopic,
-              source: "ai_audio",
-              summary: json.summary,
-              createdAt: new Date().toISOString(),
-            };
-            const nextPayload: LectureTimelinePayload = {
-              version: 1,
-              timelineId: activeTimelineId,
-              lectureId: activeLecture.id,
-              subject: activeLecture.subject,
-              chapter: activeLecture.chapter,
-              durationSec: Math.round(durationSec),
-              markers: [...(savedTimeline?.markers ?? []), newMarker].sort(
-                (a, b) => a.timeSec - b.timeSec
-              ),
-              updatedAt: new Date().toISOString(),
-            };
-            setTriggeredMarkerIds((prev) => [...prev, newMarker.id]);
-            if (!isLocked) {
-              await onSaveTimeline(
-                nextPayload,
-                `Auto-Pinned "${json.detectedSubtopic}" at ${formatSecToMMSS(nowSec)} ✓`
-              );
+            const isDup = existingMarkers.some(
+              (m) =>
+                m.subtopic.toLowerCase() === detected.toLowerCase() ||
+                Math.abs(m.timeSec - nowSec) < 25
+            );
+            if (!isDup) {
+              const newMarker: TimelineMarker = {
+                id: createMarkerId(),
+                timeSec: nowSec,
+                subtopic: detected,
+                source: "ai_audio",
+                summary: json.summary,
+                createdAt: new Date().toISOString(),
+              };
+              const nextPayload: LectureTimelinePayload = {
+                version: 1,
+                timelineId: activeTimelineId,
+                lectureId: activeLecture?.id || activeTimelineId,
+                subject: activeBank ? activeBank.subject : "General",
+                chapter: activeBank ? activeBank.chapter : cleanTitle,
+                sourceType: "offline",
+                videoTitle: cleanTitle,
+                durationSec: Math.round(durationSec),
+                markers: [...existingMarkers, newMarker].sort(
+                  (a, b) => a.timeSec - b.timeSec
+                ),
+                updatedAt: new Date().toISOString(),
+              };
+              setTriggeredMarkerIds((prev) => [...prev, newMarker.id]);
+              if (!isLocked) {
+                await onSaveTimeline(
+                  nextPayload,
+                  `AI Pinned "${detected}" at ${formatSecToMMSS(nowSec)} ✓`
+                );
+              }
+              if (activeBank && json.topicFinished) {
+                openQuizGateForSubtopic(detected);
+              }
             }
-            openQuizGateForSubtopic(json.detectedSubtopic);
+          } else {
+            setAiStatus("🎙️ Listening... waiting for clear topic on board or voice");
           }
         } else {
           setAiModeBadge("auto_split");
-          setAiStatus("Smart Auto-Checkpoint Active (Add GEMINI_API_KEY on Render for live Bengali audio AI)");
+          setAiStatus(
+            json.summary
+              ? `⚠️ ${json.summary}`
+              : "AI Standby — check GEMINI_API_KEY on Render"
+          );
         }
       } catch {
         // Silent fallback — never interrupt study
@@ -424,6 +469,8 @@ export function StudyPlayerStudio({
     },
     [
       activeLecture,
+      activeBank,
+      videoFileName,
       bankSubtopics,
       savedTimeline,
       activeTimelineId,
@@ -434,9 +481,16 @@ export function StudyPlayerStudio({
     ]
   );
 
-  // Automatically start/stop silent background audio recorder while playing (only if no cached timeline yet!)
+  // Fast 18s Multimodal Scanner (8s Audio + Live Board Frame) — runs on ANY playing offline video!
   useEffect(() => {
+    let active = true;
+    let initialTimer: number | null = null;
+    let stopRecordTimer: number | null = null;
+
     const stopScanner = () => {
+      active = false;
+      if (initialTimer) window.clearTimeout(initialTimer);
+      if (stopRecordTimer) window.clearTimeout(stopRecordTimer);
       if (chunkTimerRef.current) {
         window.clearInterval(chunkTimerRef.current);
         chunkTimerRef.current = null;
@@ -451,65 +505,70 @@ export function StudyPlayerStudio({
       recorderRef.current = null;
     };
 
-    if (
-      !isPlaying ||
-      !videoRef.current ||
-      bankSubtopics.length === 0 ||
-      (savedTimeline && savedTimeline.markers.length >= bankSubtopics.length) ||
-      typeof MediaRecorder === "undefined"
-    ) {
+    if (!isPlaying || !videoRef.current) {
       stopScanner();
       return;
     }
 
-    const vid = videoRef.current as CaptureVideoElement;
-    const streamFn = vid.captureStream ?? vid.mozCaptureStream;
-    if (!streamFn) return;
-
-    try {
-      const fullStream = streamFn.call(vid);
-      const audioTracks = fullStream.getAudioTracks();
-      if (audioTracks.length === 0) return;
-
-      const audioOnlyStream = new MediaStream(audioTracks);
-      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? "audio/webm;codecs=opus"
-        : "audio/webm";
-      const rec = new MediaRecorder(audioOnlyStream, {
-        mimeType,
-        audioBitsPerSecond: 16000,
-      });
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (ev) => {
-        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
-      };
-      rec.onstop = () => {
-        if (chunks.length > 0) {
-          const combined = new Blob(chunks.splice(0, chunks.length), { type: mimeType });
-          void sendAudioChunkToAi(combined);
+    const runOneCycle = () => {
+      if (!active || !videoRef.current || videoRef.current.paused) return;
+      const vid = videoRef.current as CaptureVideoElement;
+      const streamFn = vid.captureStream ?? vid.mozCaptureStream;
+      if (typeof MediaRecorder === "undefined" || !streamFn) {
+        // Vision-only fallback if MediaRecorder unavailable
+        void sendMultimodalChunkToAi(null);
+        return;
+      }
+      try {
+        const fullStream = streamFn.call(vid);
+        const audioTracks = fullStream.getAudioTracks();
+        if (audioTracks.length === 0) {
+          void sendMultimodalChunkToAi(null);
+          return;
         }
-      };
-
-      rec.start();
-      recorderRef.current = rec;
-      setAiModeBadge("ai_listening");
-
-      chunkTimerRef.current = window.setInterval(() => {
-        if (recorderRef.current && recorderRef.current.state === "recording") {
-          recorderRef.current.stop();
-          try {
-            recorderRef.current.start();
-          } catch {
-            // ignore
+        const audioOnlyStream = new MediaStream(audioTracks);
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : "audio/webm";
+        const rec = new MediaRecorder(audioOnlyStream, {
+          mimeType,
+          audioBitsPerSecond: 16000,
+        });
+        const chunks: Blob[] = [];
+        rec.ondataavailable = (ev) => {
+          if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+        };
+        rec.onstop = () => {
+          const combined =
+            chunks.length > 0
+              ? new Blob(chunks.splice(0, chunks.length), { type: mimeType })
+              : null;
+          if (active) void sendMultimodalChunkToAi(combined);
+        };
+        recorderRef.current = rec;
+        rec.start();
+        stopRecordTimer = window.setTimeout(() => {
+          if (rec.state === "recording") {
+            try {
+              rec.stop();
+            } catch {
+              // ignore
+            }
           }
-        }
-      }, AUDIO_CHUNK_MS);
-    } catch {
-      // Browser does not allow captureStream — Layer 3 Auto-Checkpoints continue automatically!
-    }
+        }, AUDIO_RECORD_MS);
+      } catch {
+        void sendMultimodalChunkToAi(null);
+      }
+    };
+
+    // First scan starts 3s after play, then every 18s!
+    initialTimer = window.setTimeout(() => {
+      runOneCycle();
+      chunkTimerRef.current = window.setInterval(runOneCycle, AUDIO_CHUNK_MS);
+    }, 3000);
 
     return stopScanner;
-  }, [isPlaying, bankSubtopics.length, savedTimeline, sendAudioChunkToAi]);
+  }, [isPlaying, sendMultimodalChunkToAi]);
 
   // Monitor playback time & auto-trigger Quiz Gate on cached or auto-split checkpoints!
   const handleTimeUpdate = () => {
@@ -575,14 +634,13 @@ export function StudyPlayerStudio({
     if (bestBank && bestScore >= 3) {
       setManualBankId(bestBank.bankId);
       onNotify(
-        `অটো-লিংক হয়েছে: "${bestBank.subject} · ${bestBank.chapter}" (${bestBank.questions.length} Qs) — Play করলেই অটো-টাইমলাইন ও কুইজ চলবে ✓`
-      );
-    } else if (activeBank && activeBank.questions.length > 0) {
-      onNotify(
-        `Loaded "${file.name}" · Linked to "${activeBank.chapter}" (${activeBank.questions.length} Qs) ✓`
+        `অটো-লিংক হয়েছে: "${bestBank.subject} · ${bestBank.chapter}" (${bestBank.questions.length} Qs) — Play করলেই AI বোর্ড+অডিও টাইমলাইন ও কুইজ চলবে ✓`
       );
     } else {
-      onNotify(`Loaded "${file.name}" — উপরের Question Bank ড্রপডাউন থেকে চ্যাপ্টার সিলেক্ট করো`);
+      setManualBankId(NO_BANK_VALUE);
+      onNotify(
+        `Loaded "${file.name}" · Live AI Board + Voice Timeline মোড চালু! Play করলেই ~১০ সেকেন্ডে আসল টপিক টাইমস্ট্যাম্প তৈরি হবে ✓`
+      );
     }
   }
 
@@ -707,20 +765,25 @@ export function StudyPlayerStudio({
             Linked Chapter Question Bank (Auto-Detected from Video)
           </label>
           <select
-            value={activeBankId}
+            value={activeBankId || NO_BANK_VALUE}
             onChange={(e) => {
               const nextBid = e.target.value;
               setManualBankId(nextBid);
-              const matchedLec = allLectures.find(
-                (l) => makeChapterBankId(l.subject, l.chapter) === nextBid
-              );
-              if (matchedLec) setSelectedLectureId(matchedLec.id);
+              if (nextBid !== NO_BANK_VALUE) {
+                const matchedLec = allLectures.find(
+                  (l) => makeChapterBankId(l.subject, l.chapter) === nextBid
+                );
+                if (matchedLec) setSelectedLectureId(matchedLec.id);
+              }
               setTriggeredMarkerIds([]);
               setAskedQuestionIds([]);
               setActiveGateSubtopic(null);
             }}
             className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFDDD4] text-xs font-semibold text-[#18181B]"
           >
+            <option value={NO_BANK_VALUE}>
+              🤖 Live AI Board + Audio Timeline (No Q-Bank Linked)
+            </option>
             {populatedBanks.length > 0 && (
               <optgroup label="Ready Question Banks (With Questions)">
                 {populatedBanks.map((b) => (
@@ -1189,24 +1252,50 @@ export function StudyPlayerStudio({
             {effectiveMarkers.map((m) => {
               const done = triggeredMarkerIds.includes(m.id);
               return (
-                <button
+                <div
                   key={m.id}
-                  type="button"
-                  onClick={() => {
-                    if (videoRef.current) videoRef.current.currentTime = m.timeSec;
-                    openQuizGateForSubtopic(m.subtopic);
-                  }}
                   className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition ${
                     done
                       ? "bg-[#EEF1E6] border-[#4A5D23] text-[#2C3618]"
                       : "bg-[#FAF9F6] border-[#E6E4DC] text-[#18181B] hover:border-[#4A5D23]"
                   }`}
                 >
-                  <span className="font-mono text-[11px] text-[#CC1D24]">
-                    {formatSecToMMSS(m.timeSec)}
-                  </span>
-                  <span>{m.subtopic}</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (videoRef.current) videoRef.current.currentTime = m.timeSec;
+                      if (activeBank) openQuizGateForSubtopic(m.subtopic);
+                    }}
+                    className="inline-flex items-center gap-2 text-left"
+                  >
+                    <span className="font-mono text-[11px] text-[#CC1D24]">
+                      {formatSecToMMSS(m.timeSec)}
+                    </span>
+                    <span>{m.subtopic}</span>
+                  </button>
+                  {!isLocked && savedTimeline && (
+                    <button
+                      type="button"
+                      title="Remove timestamp"
+                      onClick={async () => {
+                        const nextMarkers = (savedTimeline.markers ?? []).filter(
+                          (x) => x.id !== m.id
+                        );
+                        await onSaveTimeline(
+                          {
+                            ...savedTimeline,
+                            markers: nextMarkers,
+                            updatedAt: new Date().toISOString(),
+                          },
+                          `Removed "${m.subtopic}"`
+                        );
+                      }}
+                      className="text-[#9CA3AF] hover:text-[#CC1D24] font-bold px-1 leading-none"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               );
             })}
           </div>
