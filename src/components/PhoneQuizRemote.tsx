@@ -718,14 +718,14 @@ export function PhoneQuizRemote() {
                       if (nextBank) setSelectedBankId(nextBank);
                       void sendCommand("load_video", {
                         videoUrl: tl.sourceUrl || `https://www.youtube.com/watch?v=${ytId}`,
-                        title: tl.title,
+                        title: (tl.videoTitle || tl.chapter || tl.timelineId),
                         bankId: nextBank || undefined,
                       });
-                      showToast(`Casting: ${tl.title}`);
+                      showToast(`Casting: ${(tl.videoTitle || tl.chapter || tl.timelineId)}`);
                     }}
                     className="w-full text-left p-2.5 rounded-xl bg-[#F6F5F0] hover:bg-[#ECEBE4] transition"
                   >
-                    <div className="text-xs font-bold text-[#23271E] line-clamp-1">{tl.title}</div>
+                    <div className="text-xs font-bold text-[#23271E] line-clamp-1">{(tl.videoTitle || tl.chapter || tl.timelineId)}</div>
                     <div className="text-[11px] text-[#5A5E52]">
                       {tl.markers.length} checkpoints · Tap to play on Fire TV
                     </div>
@@ -797,7 +797,7 @@ export function PhoneQuizRemote() {
             ) : (
               <>
                 <div className="text-sm font-semibold text-[#1B1E17] leading-relaxed">
-                  {currentQ.question}
+                  {currentQ.prompt}
                 </div>
 
                 {currentQ.signedImageUrl && (

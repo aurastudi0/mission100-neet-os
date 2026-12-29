@@ -737,7 +737,7 @@ export function FireTvStudio() {
     const matchingTl = timelines.find(
       (t) => t.timelineId === `TIMELINE-YT-${ytId}` || extractYouTubeVideoId(t.sourceUrl || "") === ytId
     );
-    const nextTitle = matchingTl?.title || `YouTube Lecture (${ytId})`;
+    const nextTitle = matchingTl?.videoTitle || `YouTube Lecture (${ytId})`;
     const nextBank = matchingTl?.linkedBankId || bankId;
     setVideoId(ytId);
     setVideoUrl(raw);
@@ -768,7 +768,7 @@ export function FireTvStudio() {
     const nextBank = tl.linkedBankId || bankId;
     setVideoId(ytId);
     setVideoUrl(tl.sourceUrl || `https://www.youtube.com/watch?v=${ytId}`);
-    setTitle(tl.title);
+    setTitle((tl.videoTitle || tl.chapter || tl.timelineId));
     setTimelineId(tl.timelineId);
     if (nextBank) setBankId(nextBank);
     setQuizGate(null);
@@ -776,7 +776,7 @@ export function FireTvStudio() {
       void sendHeartbeat({
         videoId: ytId,
         videoUrl: tl.sourceUrl || `https://www.youtube.com/watch?v=${ytId}`,
-        title: tl.title,
+        title: (tl.videoTitle || tl.chapter || tl.timelineId),
         timelineId: tl.timelineId,
         bankId: nextBank,
         currentSec: 0,
@@ -1252,7 +1252,7 @@ export function FireTvStudio() {
                           : "bg-white/5 hover:bg-white/10 border-white/10"
                       }`}
                     >
-                      <div className="text-xs font-bold text-white line-clamp-1">{tl.title}</div>
+                      <div className="text-xs font-bold text-white line-clamp-1">{(tl.videoTitle || tl.chapter || tl.timelineId)}</div>
                       <div className="text-[11px] text-white/60 mt-0.5">
                         {tl.markers.length} checkpoints · {tl.subject || "YouTube"}
                       </div>
@@ -1330,7 +1330,7 @@ export function FireTvStudio() {
               <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
                 <div className={currentTvQ.signedImageUrl ? "md:col-span-7 space-y-4" : "md:col-span-12 space-y-4"}>
                   <p className="text-lg md:text-xl font-bold text-white leading-relaxed">
-                    {currentTvQ.question}
+                    {currentTvQ.prompt}
                   </p>
 
                   <div className="grid grid-cols-1 gap-3">
