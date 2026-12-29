@@ -378,7 +378,7 @@ export function QuestionBankStudio({
         allMappings[q.id] ? { ...q, subtopic: allMappings[q.id] } : q
       );
 
-      await persistQuestions(
+      await persistBank(
         activeBank.bankId,
         activeChapter.subject,
         activeChapter.chapter,
