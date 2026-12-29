@@ -1872,16 +1872,6 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 <Plus className="w-4 h-4" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setTvPopupOpen(true)}
-              title="Open Fire TV Study Mode"
-              aria-label="Open Fire TV Study Mode"
-              className="h-9 px-3 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CF] border border-[#C9D3B2] flex items-center gap-1.5 text-[#2C3618] text-xs font-bold transition shrink-0"
-            >
-              <Tv className="w-4 h-4" />
-              <span className="hidden sm:inline">TV</span>
-            </button>
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
             <button
               type="button"
@@ -1903,6 +1893,18 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
               <LogOut className="w-4 h-4" />
             </button>
           </div>
+
+          {/* Always-Visible TV Mode Button (PC, Tablet, Fire TV, Phone) */}
+          <button
+            type="button"
+            onClick={() => setTvPopupOpen(true)}
+            title="Open Fire TV Study Mode"
+            aria-label="Open Fire TV Study Mode"
+            className="flex items-center gap-1.5 px-3 h-9 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CF] border border-[#C9D3B2] text-[#2C3618] text-xs font-bold active:scale-95 transition shrink-0"
+          >
+            <Tv className="w-4 h-4" />
+            <span>TV</span>
+          </button>
 
           {/* Primary RAPTOR-3 CTA */}
           <button
@@ -2816,7 +2818,8 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       onUploadProof={uploadMediaProof}
                       onDeleteProof={deleteMediaProof}
                       onNotify={notify}
-                      onOpenGallery={() => setGalleryOpen(true)}
+          onOpenFireTv={() => setTvPopupOpen(true)}
+          onOpenGallery={() => setGalleryOpen(true)}
                     />
                   </div>
                 </div>

@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Tv,
   X,
 } from "lucide-react";
 import { InstallAppButton } from "@/components/InstallAppButton";
@@ -42,6 +43,7 @@ interface PhoneDrawerMenuProps {
   onOpenRevision?: () => void;
   onOpenDiary?: () => void;
   onOpenCalendar: () => void;
+  onOpenFireTv?: () => void;
   onOpenGallery: () => void;
   onOpenConfession: () => void;
   onAddStudyBlock: () => void;
@@ -69,6 +71,7 @@ export function PhoneDrawerMenu({
   onOpenRevision,
   onOpenDiary,
   onOpenCalendar,
+  onOpenFireTv,
   onOpenGallery,
   onOpenConfession,
   onAddStudyBlock,
@@ -300,6 +303,25 @@ export function PhoneDrawerMenu({
                 </span>
                 <ChevronRight className="w-4 h-4 text-[#7B7E74]" />
               </button>
+
+              {onOpenFireTv && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenFireTv();
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 text-[#2C3618] bg-[#EEF1E6]/60 hover:bg-[#DFE6CF] transition"
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-lg bg-[#2C3618] flex items-center justify-center text-[#D9F0A3]">
+                      <Tv className="w-4 h-4" />
+                    </span>
+                    <span className="text-sm font-bold">Fire TV Study Mode</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#4A5D23]" />
+                </button>
+              )}
 
               <button
                 type="button"

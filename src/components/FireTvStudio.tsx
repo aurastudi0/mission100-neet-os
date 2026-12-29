@@ -118,6 +118,7 @@ export function FireTvStudio({ onClose }: { onClose?: () => void } = {}) {
 
   // Multi-Mode Control: Fire TV Bluetooth Remote / Hybrid (Both) / Phone Only
   const [controlMode, setControlMode] = useState<TvControlMode>("hybrid");
+  const [alwaysTvOn, setAlwaysTvOn] = useState(false);
 
   const [videoId, setVideoId] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
@@ -207,6 +208,9 @@ export function FireTvStudio({ onClose }: { onClose?: () => void } = {}) {
       if (saved === "tv_remote" || saved === "hybrid" || saved === "phone_only") {
         setControlMode(saved);
       }
+      if (window.localStorage.getItem("m100_always_tv") === "1") {
+        setAlwaysTvOn(true);
+      }
     } catch {
       // ignore
     }
@@ -218,6 +222,23 @@ export function FireTvStudio({ onClose }: { onClose?: () => void } = {}) {
       setToast((prev) => (prev === msg ? "" : prev));
     }, 3200);
   }, []);
+
+  const handleToggleAlwaysTv = () => {
+    const next = !alwaysTvOn;
+    setAlwaysTvOn(next);
+    try {
+      if (next) {
+        window.localStorage.setItem("m100_always_tv", "1");
+        window.sessionStorage.removeItem("m100_force_desktop");
+        showToast("Enabled! এই ডিভাইসে hi.helloaura.in খুললেই সরাসরি TV Mode চালু হবে।");
+      } else {
+        window.localStorage.removeItem("m100_always_tv");
+        showToast("Disabled! এখন থেকে স্বাভাবিক Dashboard খুলবে।");
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleChangeControlMode = (mode: TvControlMode) => {
     setControlMode(mode);
@@ -953,6 +974,18 @@ export function FireTvStudio({ onClose }: { onClose?: () => void } = {}) {
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleAlwaysTv}
+            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border focus:outline-none focus:ring-4 focus:ring-[#A8C66C] transition ${
+              alwaysTvOn
+                ? "bg-[#A8C66C] text-[#0E110C] border-[#A8C66C]"
+                : "bg-white/10 text-white/80 border-white/15 hover:bg-white/20"
+            }`}
+            title="Auto-open Fire TV Mode whenever hi.helloaura.in opens on this device"
+          >
+            {alwaysTvOn ? "Auto-TV: ON" : "Auto-TV: OFF"}
+          </button>
           {controlMode !== "tv_remote" && (
             <button
               type="button"
