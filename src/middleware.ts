@@ -5,6 +5,7 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 const PUBLIC_EXACT_PATHS = new Set([
   "/login",
   "/proof-capture",
+  "/tv-remote",
   "/api/proof-capture",
   "/api/auth/login",
   "/api/auth/logout",
@@ -35,6 +36,14 @@ export async function middleware(req: NextRequest) {
       pathname === "/api/qbank/attempt" ||
       pathname === "/api/quiz-match") &&
     (req.method === "OPTIONS" || req.headers.has("x-raptor-key"))
+  ) {
+    return NextResponse.next();
+  }
+
+  // Allow HMAC-signed Fire TV Phone Remote API calls (?t=... or x-tv-token) — verified in route handler
+  if (
+    pathname === "/api/tv-session" &&
+    (req.nextUrl.searchParams.has("t") || req.headers.has("x-tv-token"))
   ) {
     return NextResponse.next();
   }

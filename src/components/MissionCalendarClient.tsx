@@ -40,6 +40,7 @@ import {
   Target,
   Timer,
   Trash2,
+  Tv,
   UserCheck,
 } from "lucide-react";
 import { useAutoViewport } from "@/hooks/useAutoViewport";
@@ -1868,6 +1869,14 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 <Plus className="w-4 h-4" />
               </button>
             )}
+            <a
+              href="/tv"
+              title="Fire TV Study Mode (/tv)"
+              aria-label="Fire TV Study Mode"
+              className="w-9 h-9 rounded-full bg-[#F2F1EC] hover:bg-[#EEF1E6] border border-[#E6E4DC] flex items-center justify-center text-[#2C3618] transition"
+            >
+              <Tv className="w-4 h-4" />
+            </a>
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
             <button
               type="button"
