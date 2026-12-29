@@ -108,7 +108,7 @@ const SPEED_OPTIONS = [1, 1.25, 1.5, 1.75, 2];
 const OPTION_LETTERS = ["A", "B", "C", "D"] as const;
 const CONTROL_MODE_STORAGE_KEY = "m100_tv_control_mode";
 
-export function FireTvStudio() {
+export function FireTvStudio({ onClose }: { onClose?: () => void } = {}) {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
   const [timelines, setTimelines] = useState<LectureTimelinePayload[]>([]);
@@ -884,13 +884,24 @@ export function FireTvStudio() {
       {/* Top TV Header Bar with 3-Mode Control Switcher */}
       <header className="px-5 py-3 border-b border-white/10 bg-[#151A12] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <Link
-            href="/?desktop=1"
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-[#A8C66C] flex items-center gap-2 text-sm font-semibold transition"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Dashboard
-          </Link>
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-[#A8C66C] flex items-center gap-2 text-sm font-semibold transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Close TV
+            </button>
+          ) : (
+            <Link
+              href="/?desktop=1"
+              className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-[#A8C66C] flex items-center gap-2 text-sm font-semibold transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Dashboard
+            </Link>
+          )}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#2C3618] border border-[#A8C66C]/40 text-[#D9F0A3] text-xs font-bold tracking-wide">
             <Tv className="w-4 h-4" />
             FIRE TV OS

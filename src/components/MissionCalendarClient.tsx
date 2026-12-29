@@ -55,6 +55,7 @@ import { ConfessionModal } from "@/components/ConfessionModal";
 import { QuickCheckInModal } from "@/components/QuickCheckInModal";
 import { MaaDurgaWatermark, TrishulBrandLogo } from "@/components/MaaDurgaWatermark";
 import { ProofGalleryModal } from "@/components/ProofGalleryModal";
+import { FireTvStudio } from "@/components/FireTvStudio";
 import { FitnessAndStudyProofs } from "@/components/FitnessAndStudyProofs";
 import type { BacklogLectureView, RevisionItemView } from "@/components/BacklogClearSection";
 import type { SavedMiniTestScore } from "@/components/DailyMiniTestCard";
@@ -196,6 +197,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
   const [quickCheckInOpen, setQuickCheckInOpen] = useState(false);
   const sessionLoadedAtRef = useRef<number>(Date.now());
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [tvPopupOpen, setTvPopupOpen] = useState(false);
   const [phoneMenuOpen, setPhoneMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   type NavKey = "schedule" | "backlog" | "qbank" | "player" | "test2pm" | "revision" | "tasks" | "diary" | "raptor";
@@ -1870,15 +1872,16 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 <Plus className="w-4 h-4" />
               </button>
             )}
-            <a
-              href="/tv"
-              title="Open Fire TV Study Mode (/tv)"
+            <button
+              type="button"
+              onClick={() => setTvPopupOpen(true)}
+              title="Open Fire TV Study Mode"
               aria-label="Open Fire TV Study Mode"
               className="h-9 px-3 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CF] border border-[#C9D3B2] flex items-center gap-1.5 text-[#2C3618] text-xs font-bold transition shrink-0"
             >
               <Tv className="w-4 h-4" />
               <span className="hidden sm:inline">TV</span>
-            </a>
+            </button>
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
             <button
               type="button"
@@ -2114,6 +2117,14 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                 >
                   <Images className="w-4 h-4 shrink-0 text-[#5A5D54]" />
                   <span className="truncate">Proofs Gallery</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTvPopupOpen(true)}
+                  className="w-full flex items-center gap-3.5 px-3 py-2 rounded-xl text-xs font-bold text-[#2C3618] bg-[#EEF1E6]/70 hover:bg-[#DFE6CF] border border-[#C9D3B2]/60 transition"
+                >
+                  <Tv className="w-4 h-4 shrink-0 text-[#2C3618]" />
+                  <span className="truncate">Fire TV Mode</span>
                 </button>
                 <button
                   type="button"
@@ -3657,6 +3668,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
         initialDate={selectedDate}
         todayIST={initialTodayIST}
       />
+
+      {tvPopupOpen && (
+        <div className="fixed inset-0 z-[100] bg-[#0E110C] overflow-y-auto">
+          <FireTvStudio onClose={() => setTvPopupOpen(false)} />
+        </div>
+      )}
 
       {/* PHONE-ONLY LEFT SLIDE-IN NAVIGATION DRAWER */}
       {isPhone && (
