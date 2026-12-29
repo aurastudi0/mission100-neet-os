@@ -2818,8 +2818,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
                       onUploadProof={uploadMediaProof}
                       onDeleteProof={deleteMediaProof}
                       onNotify={notify}
-          onOpenFireTv={() => setTvPopupOpen(true)}
-          onOpenGallery={() => setGalleryOpen(true)}
+                      onOpenGallery={() => setGalleryOpen(true)}
                     />
                   </div>
                 </div>
@@ -3700,6 +3699,7 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
           onOpenRevision={() => openNavView("revision")}
           onOpenDiary={() => openNavView("diary")}
           onOpenCalendar={() => setCalendarOpen(true)}
+          onOpenFireTv={() => setTvPopupOpen(true)}
           onOpenGallery={() => setGalleryOpen(true)}
           onOpenConfession={() => setConfessionOpen(true)}
           onAddStudyBlock={() => {
