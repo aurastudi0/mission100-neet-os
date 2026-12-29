@@ -44,6 +44,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { useAutoViewport } from "@/hooks/useAutoViewport";
+import { isSmartTvUserAgent } from "@/lib/tvDetect";
 import {
   OWNER_USER_ID,
   useScheduleSync,
@@ -1871,11 +1872,12 @@ export default function MissionCalendarClient({ lectures, initialTodayIST }: Pro
             )}
             <a
               href="/tv"
-              title="Fire TV Study Mode (/tv)"
-              aria-label="Fire TV Study Mode"
-              className="w-9 h-9 rounded-full bg-[#F2F1EC] hover:bg-[#EEF1E6] border border-[#E6E4DC] flex items-center justify-center text-[#2C3618] transition"
+              title="Open Fire TV Study Mode (/tv)"
+              aria-label="Open Fire TV Study Mode"
+              className="h-9 px-3 rounded-full bg-[#EEF1E6] hover:bg-[#DFE6CF] border border-[#C9D3B2] flex items-center gap-1.5 text-[#2C3618] text-xs font-bold transition shrink-0"
             >
               <Tv className="w-4 h-4" />
+              <span className="hidden sm:inline">TV</span>
             </a>
             <InstallAppButton isStandaloneApp={isStandaloneApp} />
             <button

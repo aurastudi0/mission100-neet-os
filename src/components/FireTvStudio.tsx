@@ -885,7 +885,7 @@ export function FireTvStudio() {
       <header className="px-5 py-3 border-b border-white/10 bg-[#151A12] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <Link
-            href="/"
+            href="/?desktop=1"
             className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 focus:outline-none focus:ring-4 focus:ring-[#A8C66C] flex items-center gap-2 text-sm font-semibold transition"
           >
             <ArrowLeft className="w-4 h-4" />
