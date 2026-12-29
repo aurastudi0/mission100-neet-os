@@ -422,16 +422,50 @@ export async function POST(req: NextRequest) {
         title: resolvedTitle,
       };
 
-      if (isNonStudyOrSongSession(resolvedSession.title, resolvedSession.videoUrl)) {
+      const isGenericVedPlaceholder = /^(my downloads|downloads|vedstudy|vedstudy lecture|schedule|home|dashboard)$/i.test(
+        resolvedSession.title.trim()
+      );
+      if (isGenericVedPlaceholder || isNonStudyOrSongSession(resolvedSession.title, resolvedSession.videoUrl)) {
         skippedNonStudy = true;
       } else {
       autoMatched = matchActiveSessionToLecture(resolvedSession, todayIST);
+      const normTitleForDedup = (s?: string) =>
+        String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+      const incomingNormTitle = normTitleForDedup(autoMatched.chapter);
+
+      // Also match existing Today slide by normalized title (unifies Vedstudy direct stream + /downloads into ONE slide!)
+      const existingByTitle = incomingNormTitle.length >= 6
+        ? Object.values(nextState.telemetry.lectureProgress || {}).find(
+            (p) => p && normTitleForDedup(p.title) === incomingNormTitle
+          )
+        : undefined;
+
+      if (existingByTitle && autoMatched.kind === "new_slide") {
+        autoMatched = {
+          ...autoMatched,
+          lectureId: existingByTitle.lectureId,
+          slideLectureId: existingByTitle.slideLectureId || existingByTitle.lectureId,
+        };
+      }
+
       const prevProg =
         nextState.telemetry.lectureProgress?.[autoMatched.lectureId] ??
-        nextState.telemetry.lectureProgress?.[autoMatched.slideLectureId];
+        nextState.telemetry.lectureProgress?.[autoMatched.slideLectureId] ??
+        existingByTitle;
+
+      const isSameNormalizedLecture = Boolean(
+        prevProg &&
+        incomingNormTitle.length >= 6 &&
+        normTitleForDedup(prevProg.title) === incomingNormTitle
+      );
+
       const isDifferentVideo = Boolean(
         (ytId && prevProg?.videoId && ytId !== prevProg.videoId) ||
-        (!ytId && body.activeSession.videoUrl && prevProg?.videoUrl && body.activeSession.videoUrl !== prevProg.videoUrl)
+        (!ytId &&
+          !isSameNormalizedLecture &&
+          body.activeSession.videoUrl &&
+          prevProg?.videoUrl &&
+          body.activeSession.videoUrl !== prevProg.videoUrl)
       );
       const mergedPct = isDifferentVideo
         ? autoMatched.progressPct
@@ -473,7 +507,13 @@ export async function POST(req: NextRequest) {
         completed: isNowDone,
         thumbnailKey,
         thumbnailUrl,
-        videoUrl: body.activeSession.videoUrl || prevProg?.videoUrl,
+        videoUrl:
+          body.activeSession.videoUrl &&
+          body.activeSession.videoUrl.toLowerCase().includes("/downloads") &&
+          prevProg?.videoUrl &&
+          !prevProg.videoUrl.toLowerCase().includes("/downloads")
+            ? prevProg.videoUrl
+            : body.activeSession.videoUrl || prevProg?.videoUrl,
         videoId: ytId || prevProg?.videoId,
         updatedAt: nowISO,
       };

@@ -2,10 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Mission 100 v3.4</title>
+    <title>Mission 100 v4.3</title>
     <style>
       body {
-        width: 325px;
+        width: 330px;
         margin: 0;
         padding: 14px;
         font-family: Inter, system-ui, sans-serif;
@@ -106,6 +106,9 @@
         font-weight: 600;
         cursor: pointer;
       }
+      button.secondary {
+        background: #2C3618;
+      }
       .muted {
         color: #5A5D54;
         font-size: 11px;
@@ -118,9 +121,21 @@
     <div class="header">
       <img src="icons/icon.svg" alt="Mission 100" />
       <div>
-        <h1>Mission 100 · Study OS v3.4</h1>
-        <div class="sub">YouTube Focus Blocker + Sliding Quiz Panel</div>
+        <h1>Mission 100 · Study OS v4.3</h1>
+        <div class="sub">Hideable Panel · AI Topic Matcher · Signed Diagrams</div>
       </div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div>
+          <strong>Floating Study Button</strong>
+          <div id="btnVisHint" class="muted">SHOWN — Click to hide on video display (Alt+M restores anytime).</div>
+        </div>
+        <button id="btnVisToggle" class="toggle-btn on" type="button">SHOWN</button>
+      </div>
+      <button id="openPanelBtn" class="secondary" type="button">Open Study Panel Now (Alt + M)</button>
+      <div id="panelActionStatus" class="muted"></div>
     </div>
 
     <div class="card">

@@ -9,9 +9,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   const ytFocusHint = document.getElementById("ytFocusHint");
   const ytGateToggle = document.getElementById("ytGateToggle");
   const ytGateHint = document.getElementById("ytGateHint");
+  const btnVisToggle = document.getElementById("btnVisToggle");
+  const btnVisHint = document.getElementById("btnVisHint");
+  const openPanelBtn = document.getElementById("openPanelBtn");
+  const panelActionStatus = document.getElementById("panelActionStatus");
 
   let ytFocusBlocker = true;
   let ytAutoGate = true;
+  let floatingButtonHidden = false;
 
   function renderFocusToggle(enabled) {
     ytFocusBlocker = Boolean(enabled);
@@ -29,19 +34,35 @@ document.addEventListener("DOMContentLoaded", async () => {
     ytGateToggle.textContent = ytAutoGate ? "ON" : "OFF";
     ytGateToggle.className = ytAutoGate ? "toggle-btn on" : "toggle-btn";
     ytGateHint.textContent = ytAutoGate
-      ? "ON — Auto-pauses & asks NEET questions at checkpoints (Skip always available)."
+      ? "ON — Auto-pauses & asks NEET questions at checkpoints."
       : "OFF — Never pauses video; shows optional practice pill + Sliding Panel.";
   }
 
-  const stored = await chrome.storage.local.get(["raptorSyncKey", "ytFocusBlocker"]);
+  function renderBtnVisToggle(hidden) {
+    floatingButtonHidden = Boolean(hidden);
+    if (!btnVisToggle || !btnVisHint) return;
+    btnVisToggle.textContent = floatingButtonHidden ? "HIDDEN" : "SHOWN";
+    btnVisToggle.className = floatingButtonHidden ? "toggle-btn" : "toggle-btn on";
+    btnVisHint.textContent = floatingButtonHidden
+      ? "HIDDEN — Clean video display! Hover far-right edge, press Alt+M, or click below anytime."
+      : "SHOWN — Floating Study tab visible on right edge of video.";
+  }
+
+  const stored = await chrome.storage.local.get([
+    "raptorSyncKey",
+    "ytFocusBlocker",
+    "floatingButtonHidden",
+  ]);
   if (stored.raptorSyncKey && syncKeyInput) {
     syncKeyInput.value = stored.raptorSyncKey;
   }
   renderFocusToggle(stored.ytFocusBlocker !== false);
+  renderBtnVisToggle(Boolean(stored.floatingButtonHidden));
 
   const res = await chrome.runtime.sendMessage({ type: "GET_POPUP_STATE" });
   if (res && res.ok) {
     renderYtToggle(res.settings ? res.settings.youtubeAutoGate !== false : true);
+    renderBtnVisToggle(Boolean(res.settings && res.settings.floatingButtonHidden));
 
     const mt = res.multiTab;
     if (mt.mode === "STUDY_ACTIVE") {
@@ -67,6 +88,31 @@ document.addEventListener("DOMContentLoaded", async () => {
         res.lastTimeline.markersCount || 0
       } checkpoints synced${chap}`;
     }
+  }
+
+  if (btnVisToggle) {
+    btnVisToggle.addEventListener("click", async () => {
+      const nextHidden = !floatingButtonHidden;
+      const upd = await chrome.runtime.sendMessage({
+        type: "SET_FLOATING_BUTTON_HIDDEN",
+        hidden: nextHidden,
+      });
+      if (upd && upd.ok) {
+        renderBtnVisToggle(Boolean(upd.floatingButtonHidden));
+      }
+    });
+  }
+
+  if (openPanelBtn) {
+    openPanelBtn.addEventListener("click", async () => {
+      const r = await chrome.runtime.sendMessage({ type: "OPEN_STUDY_PANEL_ON_ACTIVE_TAB" });
+      if (r && r.ok) {
+        if (panelActionStatus) panelActionStatus.textContent = "Opened Study Panel ✓";
+        window.close();
+      } else if (panelActionStatus) {
+        panelActionStatus.textContent = (r && r.error) || "Open a lecture tab first.";
+      }
+    });
   }
 
   if (ytFocusToggle) {

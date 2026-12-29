@@ -30,6 +30,10 @@ const OTHER_STUDY_EXCLUSIONS = [
   "motivation", "strategy", "timetable", "study vlog", "day in my life"
 ];
 
+// In-memory caches (45-min TTL for signed B2 diagram URLs, session cache for AI topic matches)
+const signedImageCache = new Map();
+const topicMatchCache = new Map();
+
 function classifyTab(url, title) {
   const u = (url || "").toLowerCase();
   const t = (title || "").toLowerCase();
@@ -71,11 +75,16 @@ async function getSyncKey() {
 }
 
 async function getSettings() {
-  const res = await chrome.storage.local.get(["youtubeAutoGate", "mutedVideoIds", "ytFocusBlocker"]);
+  const res = await chrome.storage.local.get([
+    "youtubeAutoGate",
+    "mutedVideoIds",
+    "ytFocusBlocker",
+    "floatingButtonHidden",
+  ]);
   return {
-    // Default TRUE so NEET YouTube One-Shot & Lecture classes ask questions automatically!
     youtubeAutoGate: res.youtubeAutoGate !== false,
     ytFocusBlocker: res.ytFocusBlocker !== false,
+    floatingButtonHidden: Boolean(res.floatingButtonHidden),
     mutedVideoIds: Array.isArray(res.mutedVideoIds) ? res.mutedVideoIds : [],
   };
 }
@@ -133,6 +142,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return;
       }
 
+      if (msg.type === "SET_FLOATING_BUTTON_HIDDEN") {
+        const hidden = Boolean(msg.hidden);
+        await chrome.storage.local.set({ floatingButtonHidden: hidden });
+        sendResponse({ ok: true, floatingButtonHidden: hidden });
+        return;
+      }
+
+      if (msg.type === "OPEN_STUDY_PANEL_ON_ACTIVE_TAB") {
+        const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (activeTab && activeTab.id) {
+          try {
+            await chrome.tabs.sendMessage(activeTab.id, { type: "M100_OPEN_PANEL" });
+            sendResponse({ ok: true });
+            return;
+          } catch {
+            // Fall through to find any study tab
+          }
+        }
+        const multiTab = await evaluateMultiTabPriority();
+        if (multiTab.activeStudyTab && multiTab.activeStudyTab.id) {
+          try {
+            await chrome.tabs.update(multiTab.activeStudyTab.id, { active: true });
+            await chrome.tabs.sendMessage(multiTab.activeStudyTab.id, { type: "M100_OPEN_PANEL" });
+            sendResponse({ ok: true });
+            return;
+          } catch {
+            sendResponse({ ok: false, error: "Reload the lecture tab once to activate panel." });
+            return;
+          }
+        }
+        sendResponse({ ok: false, error: "Open a YouTube or Vedstudy lecture tab first." });
+        return;
+      }
+
       if (msg.type === "MUTE_VIDEO_ID") {
         const vidId = String(msg.timelineId || "").trim();
         const settings = await getSettings();
@@ -141,6 +184,109 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           : settings.mutedVideoIds;
         await chrome.storage.local.set({ mutedVideoIds: nextMuted });
         sendResponse({ ok: true, mutedVideoIds: nextMuted });
+        return;
+      }
+
+      if (msg.type === "GET_QBANK_IMAGE_URL") {
+        const rawKey = String(msg.imageKey || "").trim();
+        if (!rawKey) {
+          sendResponse({ ok: false, error: "Missing imageKey" });
+          return;
+        }
+        if (/^https?:\/\//i.test(rawKey) || rawKey.startsWith("data:image/")) {
+          sendResponse({ ok: true, signedUrl: rawKey });
+          return;
+        }
+        const cached = signedImageCache.get(rawKey);
+        if (cached && cached.expiresAt > Date.now()) {
+          sendResponse({ ok: true, signedUrl: cached.url });
+          return;
+        }
+        const key = await getSyncKey();
+        if (!key) {
+          sendResponse({ ok: false, error: "Set Sync Key in popup first" });
+          return;
+        }
+        const res = await fetch(
+          `${API_BASE}/api/qbank/image?key=${encodeURIComponent(rawKey)}&format=json`,
+          { headers: { "X-Raptor-Key": key } }
+        );
+        const data = await res.json();
+        if (res.ok && data && data.ok && data.signedUrl) {
+          if (signedImageCache.size > 250) {
+            const firstKey = signedImageCache.keys().next().value;
+            if (firstKey) signedImageCache.delete(firstKey);
+          }
+          signedImageCache.set(rawKey, {
+            url: data.signedUrl,
+            expiresAt: Date.now() + 45 * 60 * 1000,
+          });
+          sendResponse({ ok: true, signedUrl: data.signedUrl });
+          return;
+        }
+        sendResponse({ ok: false, error: (data && data.error) || "Image sign failed" });
+        return;
+      }
+
+      if (msg.type === "RECORD_QUIZ_ATTEMPT") {
+        const key = await getSyncKey();
+        if (!key) {
+          sendResponse({ ok: false, error: "Set Sync Key in popup first" });
+          return;
+        }
+        const p = msg.payload || {};
+        const res = await fetch(`${API_BASE}/api/qbank/attempt`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Raptor-Key": key,
+          },
+          body: JSON.stringify({
+            bankId: p.bankId || "",
+            questionId: p.questionId || "",
+            isCorrect: Boolean(p.isCorrect),
+            solveTimeSec: Math.max(1, Math.round(Number(p.solveTimeSec) || 1)),
+          }),
+        });
+        const data = await res.json();
+        sendResponse(data);
+        return;
+      }
+
+      if (msg.type === "MATCH_TOPIC_TO_QBANK") {
+        const p = msg.payload || {};
+        const cacheKey = `${p.bankId || ""}::${String(p.timestampLabel || "").trim().toLowerCase()}`;
+        if (topicMatchCache.has(cacheKey)) {
+          sendResponse(topicMatchCache.get(cacheKey));
+          return;
+        }
+        const key = await getSyncKey();
+        if (!key) {
+          sendResponse({ ok: false, error: "Set Sync Key in popup first" });
+          return;
+        }
+        const res = await fetch(`${API_BASE}/api/quiz-match`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Raptor-Key": key,
+          },
+          body: JSON.stringify({
+            timestampLabel: p.timestampLabel || "",
+            subject: p.subject || "",
+            chapter: p.chapter || "",
+            availableSubtopics: Array.isArray(p.availableSubtopics) ? p.availableSubtopics : [],
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && data && data.ok) {
+          if (topicMatchCache.size > 200) {
+            const firstKey = topicMatchCache.keys().next().value;
+            if (firstKey) topicMatchCache.delete(firstKey);
+          }
+          topicMatchCache.set(cacheKey, data);
+        }
+        sendResponse(data);
         return;
       }
 

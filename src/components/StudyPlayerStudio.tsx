@@ -37,6 +37,7 @@ import {
   type LectureTimelinePayload,
   type TimelineMarker,
 } from "@/lib/questionBank";
+import { matchQuestionsForTopic, type TopicMatchHint } from "@/lib/topicMatcher";
 
 export interface StudyPlayerLectureOption {
   id: string;
@@ -308,21 +309,67 @@ export function StudyPlayerStudio({
     }
   }, [savedTimeline, videoUrl]);
 
+  const topicMatchHintCacheRef = useRef<Map<string, TopicMatchHint>>(new Map());
+
   const openQuizGateForSubtopic = useCallback(
-    (subtopic: string) => {
-      if (!activeBank) return;
+    async (subtopic: string) => {
+      if (!activeBank || activeBank.questions.length === 0) return;
       const askedSet = new Set(askedQuestionIds);
-      const exactSub = activeBank.questions.filter(
-        (q) =>
-          q.subtopic.trim().toLowerCase() === subtopic.trim().toLowerCase() &&
-          !askedSet.has(q.id)
-      );
-      const matching =
-        exactSub.length > 0
-          ? exactSub
-          : activeBank.questions.filter(
-              (q) => q.subtopic.trim().toLowerCase() === subtopic.trim().toLowerCase()
-            );
+      const cacheKey = `${activeBank.bankId}::${subtopic.trim().toLowerCase()}`;
+      let hint: TopicMatchHint | null = topicMatchHintCacheRef.current.get(cacheKey) ?? null;
+
+      // Step 1: Fast local 2-level semantic match with strict domain concept anchors
+      let matchRes = matchQuestionsForTopic(activeBank.questions, subtopic, {
+        count: paceMode === "sprint10" ? 10 : 12,
+        askedIds: askedSet,
+        aiHint: hint,
+      });
+
+      // Step 2: If local confidence is under 0.85 and not yet AI-routed, query Intermediate AI Engine
+      if (!hint && matchRes.confidence < 0.85) {
+        try {
+          const uniqueSubs = Array.from(
+            new Set(activeBank.questions.map((q) => q.subtopic.trim()).filter(Boolean))
+          );
+          const resp = await fetch("/api/quiz-match", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              timestampLabel: subtopic,
+              subject: activeBank.subject,
+              chapter: activeBank.chapter,
+              availableSubtopics: uniqueSubs,
+            }),
+          });
+          if (resp.ok) {
+            const data = (await resp.json()) as {
+              ok?: boolean;
+              matchedSubtopics?: string[];
+              targetKeywords?: string[];
+              excludeKeywords?: string[];
+              refinedLabel?: string;
+            };
+            if (data.ok) {
+              hint = {
+                matchedSubtopics: data.matchedSubtopics,
+                targetKeywords: data.targetKeywords,
+                excludeKeywords: data.excludeKeywords,
+                refinedLabel: data.refinedLabel,
+              };
+              topicMatchHintCacheRef.current.set(cacheKey, hint);
+              matchRes = matchQuestionsForTopic(activeBank.questions, subtopic, {
+                count: paceMode === "sprint10" ? 10 : 12,
+                askedIds: askedSet,
+                aiHint: hint,
+              });
+            }
+          }
+        } catch {
+          // Graceful fallback to local semantic score
+        }
+      }
+
+      const matching = matchRes.questions;
       if (matching.length === 0) return;
 
       let picked: BankQuestion[];
@@ -338,21 +385,21 @@ export function StudyPlayerStudio({
           .slice(0, 10);
       } else {
         const unsolved = matching.filter((q) => q.solvedCount === 0);
-        picked = unsolved.length > 0 ? unsolved : matching;
+        picked = (unsolved.length > 0 ? unsolved : matching).slice(0, 10);
       }
 
       if (videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
       }
       setAskedQuestionIds((prev) => Array.from(new Set([...prev, ...picked.map((q) => q.id)])));
-      setActiveGateSubtopic(subtopic);
+      setActiveGateSubtopic(matchRes.matchedSubtopicLabel || subtopic);
       setActiveGateQuestions(picked);
       setGateIndex(0);
       setGateAnswers({});
       setGateElapsedSec(0);
       setGateSolveTimes({});
     },
-    [activeBank, paceMode]
+    [activeBank, askedQuestionIds, paceMode]
   );
 
   // Layer 2: Fast Multimodal Board Frame + 8s Audio AI Scanner (Works with OR without Q-Bank!)

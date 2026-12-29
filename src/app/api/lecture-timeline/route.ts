@@ -201,9 +201,20 @@ export async function GET(req: NextRequest) {
     }
 
     if (timelineId) {
-      const timeline = timelines.find((t) => t.timelineId === timelineId) ?? null;
-      const forcedBank = requestedBankId
-        ? banks.find((b) => b.bankId === requestedBankId) ?? null
+      const normTitleLookup = normalizeBankText(videoTitle);
+      const timeline =
+        timelines.find((t) => t.timelineId === timelineId) ??
+        (timelineId.startsWith("TIMELINE-VED-") && normTitleLookup.length >= 8
+          ? timelines.find(
+              (t) =>
+                t.sourceType === "vedstudy" &&
+                t.videoTitle &&
+                normalizeBankText(t.videoTitle) === normTitleLookup
+            ) ?? null
+          : null);
+      const effectiveBankId = requestedBankId || timeline?.linkedBankId || "";
+      const forcedBank = effectiveBankId
+        ? banks.find((b) => b.bankId === effectiveBankId) ?? null
         : null;
       const matchingBank =
         forcedBank ??
@@ -265,6 +276,7 @@ interface PostTimelineBody {
   sourceType?: "youtube" | "vedstudy" | "offline";
   sourceUrl?: string;
   videoTitle?: string;
+  linkedBankId?: string;
   subject?: string;
   chapter?: string;
   durationSec?: number;
@@ -360,6 +372,10 @@ export async function POST(req: NextRequest) {
       sourceType: body.sourceType || existing?.sourceType || "offline",
       sourceUrl: body.sourceUrl || existing?.sourceUrl,
       videoTitle: body.videoTitle || existing?.videoTitle,
+      linkedBankId:
+        typeof body.linkedBankId === "string"
+          ? body.linkedBankId.trim() || undefined
+          : existing?.linkedBankId,
       durationSec:
         typeof body.durationSec === "number" && body.durationSec > 0
           ? Math.round(body.durationSec)

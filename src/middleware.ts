@@ -30,7 +30,10 @@ export async function middleware(req: NextRequest) {
       pathname === "/api/raptor-packs" ||
       pathname === "/api/auto-timeline" ||
       pathname === "/api/lecture-timeline" ||
-      pathname === "/api/lecture-timeline/rename-ai") &&
+      pathname === "/api/lecture-timeline/rename-ai" ||
+      pathname === "/api/qbank/image" ||
+      pathname === "/api/qbank/attempt" ||
+      pathname === "/api/quiz-match") &&
     (req.method === "OPTIONS" || req.headers.has("x-raptor-key"))
   ) {
     return NextResponse.next();

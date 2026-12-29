@@ -176,15 +176,7 @@
           const trigKey = `${currentTimelineId}:live:${sub.toLowerCase()}`;
           if (!triggeredKeys.has(trigKey)) {
             triggeredKeys.add(trigKey);
-            const pool = pickQuestionsForSubtopic(sub, 5);
-            if (pool.length > 0) {
-              pool.forEach((q) => askedQuestionIds.add(q.id));
-              if (IS_YOUTUBE && !youtubeAutoGateEnabled) {
-                showNonBlockingYouTubePill(sub, pool, vid);
-              } else {
-                showQuizGateOverlay(sub, pool, vid);
-              }
-            }
+            void resolveAndLaunchQuiz(sub, vid, 5, true);
           }
         }
       } else {
@@ -322,8 +314,12 @@
   let youtubeAutoGateEnabled = true;
   let mutedVideoIds = new Set();
 
-  // Sliding Panel state
+  // Sliding Panel & Hideable Floating Button state
   let panelOpen = false;
+  let floatingButtonHidden = false;
+  let currentVedstudyTitleSig = "";
+  const localTopicHintCache = new Map();
+  const localSignedImgCache = new Map();
   let panelTab = "timeline"; // "timeline" | "quiz"
   let panelSearch = "";
   let panelQuizIdx = 0;
@@ -374,6 +370,169 @@
       .replace(/"/g, "&quot;");
   }
 
+  function extractVedstudyLectureTitle() {
+    if (!IS_VEDSTUDY) return "";
+    const ignoreRe = /^(my downloads|downloads|close|timeline|notes|dpp|vedstudy|mission 100|yakeen|back|cancel|play|delete|completed|00:00|\d+:\d+|\d+%|1\.00|1\.25|1\.50|2\.00)$/i;
+
+    // 1. If a <video> is mounted (especially on /downloads modal player), search its immediate player overlay container first!
+    const vid = document.querySelector("video");
+    if (vid) {
+      let container = vid.parentElement;
+      for (let depth = 0; depth < 6 && container && container !== document.body; depth += 1) {
+        const rect = container.getBoundingClientRect();
+        if (rect.width >= 300 && rect.height >= 200) {
+          const headerNodes = container.querySelectorAll("h1, h2, h3, h4, p, span, div");
+          for (let i = 0; i < headerNodes.length && i < 60; i += 1) {
+            const el = headerNodes[i];
+            if (!el || el.children.length > 0) continue;
+            if (el.closest("#mission100-sliding-panel") || el.closest("#mission100-quiz-gate-overlay")) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < 40 || r.height < 10 || r.top < -5 || r.top > 110) continue;
+            const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+            if (!txt || txt.length < 6 || txt.length > 140) continue;
+            if (ignoreRe.test(txt) || /^downloading\s/i.test(txt) || /^keep this page/i.test(txt)) continue;
+            return txt;
+          }
+        }
+        container = container.parentElement;
+      }
+    }
+
+    // On /downloads list page without a playing <video>, do NOT scrape background list items
+    if (window.location.pathname.toLowerCase().includes("/downloads")) {
+      return "";
+    }
+
+    // 2. Fallback for online Vedstudy player pages (/schedule-details etc.)
+    const selectors = [
+      "header h1", "header h2", "header h3",
+      "[class*='player'] h1", "[class*='player'] h2", "[class*='player'] [class*='title']",
+      "h1", "h2", "h3"
+    ];
+    const seen = new Set();
+    let best = "";
+    let bestScore = 0;
+
+    for (const sel of selectors) {
+      const nodes = document.querySelectorAll(sel);
+      for (let i = 0; i < nodes.length && i < 50; i += 1) {
+        const el = nodes[i];
+        if (!el || el.closest("#mission100-sliding-panel") || el.closest("#mission100-quiz-gate-overlay")) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 40 || rect.height < 10 || rect.top < -10 || rect.top > 240) continue;
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (!txt || txt.length < 6 || txt.length > 140 || seen.has(txt)) continue;
+        if (ignoreRe.test(txt)) continue;
+        seen.add(txt);
+        let sc = 0;
+        if (rect.top <= 110) sc += 5;
+        if (/[:\-|]/.test(txt) || /\b\d{1,2}\b/.test(txt)) sc += 3;
+        if (txt.length >= 12 && txt.length <= 95) sc += 4;
+        if (el.children.length === 0) sc += 3;
+        if (sc > bestScore) {
+          bestScore = sc;
+          best = txt;
+        }
+      }
+    }
+    return best;
+  }
+
+  function buildImageSlotHtml(imageKey, maxHeightPx = 190, extraStyle = "") {
+    if (!imageKey || typeof imageKey !== "string") return "";
+    const trimmed = imageKey.trim();
+    if (!trimmed) return "";
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("data:image/")) {
+      return `<img src="${escapeHtml(trimmed)}" style="max-height:${maxHeightPx}px;max-width:100%;border-radius:10px;border:1px solid #E6E4DC;margin:8px 0;background:#fff;padding:4px;display:block;${extraStyle}" />`;
+    }
+    const cached = localSignedImgCache.get(trimmed);
+    if (cached && cached.expiresAt > Date.now()) {
+      return `<img src="${escapeHtml(cached.url)}" style="max-height:${maxHeightPx}px;max-width:100%;border-radius:10px;border:1px solid #E6E4DC;margin:8px 0;background:#fff;padding:4px;display:block;${extraStyle}" />`;
+    }
+    return `<div data-m100-img-wrap="1" style="margin:8px 0;">
+      <div data-m100-img-status="1" style="font-size:11px;color:#5A5D54;background:#F2F1EC;border:1px dashed #DFDDD4;border-radius:10px;padding:10px 12px;display:inline-block;">Loading diagram...</div>
+      <img data-m100-img-key="${escapeHtml(trimmed)}" alt="Question diagram" style="display:none;max-height:${maxHeightPx}px;max-width:100%;border-radius:10px;border:1px solid #E6E4DC;background:#fff;padding:4px;${extraStyle}" />
+    </div>`;
+  }
+
+  function hydrateQuestionImages(containerEl) {
+    if (!containerEl) return;
+    const imgs = containerEl.querySelectorAll("img[data-m100-img-key]");
+    imgs.forEach((img) => {
+      const key = img.getAttribute("data-m100-img-key") || "";
+      if (!key) return;
+      const wrap = img.closest("[data-m100-img-wrap]");
+      const statusEl = wrap ? wrap.querySelector("[data-m100-img-status]") : null;
+
+      const applyUrl = (url) => {
+        img.onload = () => {
+          img.style.display = "block";
+          if (statusEl) statusEl.remove();
+        };
+        img.onerror = () => {
+          img.style.display = "none";
+          if (statusEl) {
+            statusEl.textContent = "Diagram unavailable (re-upload ZIP in hi.helloaura.in if missing)";
+          }
+        };
+        img.src = url;
+      };
+
+      const cached = localSignedImgCache.get(key);
+      if (cached && cached.expiresAt > Date.now()) {
+        applyUrl(cached.url);
+        return;
+      }
+
+      chrome.runtime
+        .sendMessage({ type: "GET_QBANK_IMAGE_URL", imageKey: key })
+        .then((resp) => {
+          if (resp && resp.ok && resp.signedUrl) {
+            localSignedImgCache.set(key, {
+              url: resp.signedUrl,
+              expiresAt: Date.now() + 45 * 60 * 1000,
+            });
+            applyUrl(resp.signedUrl);
+          } else if (statusEl) {
+            statusEl.textContent = (resp && resp.error) || "Diagram could not load (check Sync Key)";
+          }
+        })
+        .catch(() => {
+          if (statusEl) statusEl.textContent = "Diagram load error";
+        });
+    });
+  }
+
+  function showM100Toast(message, durationMs = 3600) {
+    const existing = document.getElementById("mission100-mini-toast");
+    if (existing) existing.remove();
+    const toast = document.createElement("div");
+    toast.id = "mission100-mini-toast";
+    Object.assign(toast.style, {
+      position: "fixed",
+      right: "18px",
+      bottom: "20px",
+      zIndex: "2147483647",
+      background: "#2C3618",
+      color: "#FFFFFF",
+      border: "1px solid #4A5D23",
+      borderRadius: "12px",
+      padding: "9px 14px",
+      fontSize: "12px",
+      fontWeight: "600",
+      boxShadow: "0 10px 28px rgba(0,0,0,0.3)",
+      fontFamily: "Inter, system-ui, sans-serif",
+      maxWidth: "360px",
+    });
+    toast.textContent = message;
+    const { root, isFs } = getActiveMountRoot();
+    if (isFs) toast.style.position = "absolute";
+    root.appendChild(toast);
+    setTimeout(() => {
+      if (toast.parentElement) toast.remove();
+    }, durationMs);
+  }
+
   function getUniqueVideoMeta() {
     const url = window.location.href;
     const docTitle = document.title.replace(/^\(\d+\)\s*/, "").replace(/\s*-\s*YouTube\s*$/i, "").trim();
@@ -393,18 +552,36 @@
         thumbnailUrl: `https://i.ytimg.com/vi/${vidId}/hqdefault.jpg`,
         sourceType: "youtube",
         sourceUrl: url,
-        videoTitle: docTitle,
+        videoTitle: title,
       };
     }
     if (IS_VEDSTUDY) {
       const cleanRoute = url.split("#")[0];
-      const h = stableHash(cleanRoute);
+      const isDownloadsPage = cleanRoute.toLowerCase().includes("/downloads");
+      if (isDownloadsPage && !document.querySelector("video")) {
+        return null;
+      }
+      const domVedTitle = extractVedstudyLectureTitle();
+      const genericDocTitle = /^(my downloads|downloads|vedstudy|schedule|home|dashboard|lectures?|batches?)$/i.test(
+        (docTitle || "").trim()
+      );
+      const effectiveTitle =
+        domVedTitle || (!genericDocTitle && docTitle) || "";
+      if (isDownloadsPage && !effectiveTitle) {
+        return null;
+      }
+      const normTitle = effectiveTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const h = normTitle.length >= 8 ? stableHash(`ved-title::${normTitle}`) : stableHash(cleanRoute);
       return {
         timelineId: `TIMELINE-VED-${h}`,
         lectureId: `VED-${h}`,
         sourceType: "vedstudy",
         sourceUrl: cleanRoute,
-        videoTitle: docTitle || "Vedstudy Lecture",
+        videoTitle: effectiveTitle || "Vedstudy Lecture",
       };
     }
     return null;
@@ -499,38 +676,289 @@
 
   let savedVedstudyRealTimelineFor = "";
 
-  function pickQuestionsForSubtopic(subtopic, count = 5) {
+  const M100_MATCH_STOPWORDS = new Set([
+    "and", "the", "for", "with", "from", "into", "that", "this", "what", "when",
+    "where", "which", "body", "particle", "object", "moving", "along", "given",
+    "find", "value", "total", "case", "type", "types", "concept", "concepts",
+    "analysis", "study", "lecture", "class", "part", "topic", "subtopic",
+    "problem", "problems", "question", "questions", "numerical", "numericals",
+    "based", "related", "general", "introduction", "intro", "overview", "basic",
+    "basics", "motion", "straight", "line", "chapter", "neet", "ncert"
+  ]);
+
+  const M100_SYNONYMS = [
+    [/\bvelocity[\s\-]+time\b/gi, " velocity time vtgraph v-t graph "],
+    [/\bv[\s\-]*t\s+graph/gi, " velocity time vtgraph v-t graph "],
+    [/\b\(v[\s\-]*t\)/gi, " velocity time vtgraph v-t "],
+    [/\bposition[\s\-]+time\b/gi, " position time xtgraph x-t graph "],
+    [/\bdisplacement[\s\-]+time\b/gi, " displacement position time xtgraph s-t graph "],
+    [/\bdistance[\s\-]+time\b/gi, " distance position time xtgraph s-t graph "],
+    [/\b[xs][\s\-]*t\s+graph/gi, " position time xtgraph x-t graph "],
+    [/\b\([xs][\s\-]*t\)/gi, " position time xtgraph x-t "],
+    [/\bacceleration[\s\-]+time\b/gi, " acceleration time atgraph a-t graph "],
+    [/\ba[\s\-]*t\s+graph/gi, " acceleration time atgraph a-t graph "],
+    [/\b\(a[\s\-]*t\)/gi, " acceleration time atgraph a-t "],
+    [/\bgraphs?\b|\bgraphical\b/gi, " graph graphical "],
+    [/\bn\s*th\s+(?:half\s+)?second\b|\bs_?nth\b/gi, " nthsecond nth second equation "],
+    [/\bfree[\s\-]+fall\b|\bunder\s+gravity\b/gi, " freefall gravity vertical "],
+    [/\bretardation\b|\bdeceleration\b/gi, " retardation deceleration stopping equation "],
+    [/\binclined\s+plane\b/gi, " inclinedplane incline plane "],
+    [/\bcalculus\b|\bdifferentiation\b|\bintegration\b|\bdv\/dt\b|\bdx\/dt\b/gi, " calculus differentiation integration "],
+    [/\brelative\s+(?:velocity|motion)\b/gi, " relativevelocity relative "],
+    [/\bequations?\s+of\s+motion\b/gi, " equationsofmotion uniform acceleration "]
+  ];
+
+  const M100_CONCEPT_ANCHORS = [
+    {
+      qRe: /\b(?:vtgraph|v[\s\-]*t\s+graph|velocity[\s\-]+time)\b/i,
+      cRe: /\b(?:vtgraph|v[\s\-]*t|velocity[\s\-]+time)\b/i,
+      bonus: 36,
+      penalty: -28
+    },
+    {
+      qRe: /\b(?:xtgraph|[xs][\s\-]*t\s+graph|position[\s\-]+time|displacement[\s\-]+time|distance[\s\-]+time)\b/i,
+      cRe: /\b(?:xtgraph|[xs][\s\-]*t|position[\s\-]+time|displacement[\s\-]+time|distance[\s\-]+time)\b/i,
+      bonus: 36,
+      penalty: -28
+    },
+    {
+      qRe: /\b(?:atgraph|a[\s\-]*t\s+graph|acceleration[\s\-]+time)\b/i,
+      cRe: /\b(?:atgraph|a[\s\-]*t|acceleration[\s\-]+time)\b/i,
+      bonus: 36,
+      penalty: -28
+    },
+    {
+      qRe: /\b(?:graph|graphical|slope|area under|curve)\b/i,
+      cRe: /\b(?:graph|graphical|slope|area under|v[\s\-]*t|x[\s\-]*t|s[\s\-]*t|a[\s\-]*t|curve|figure)\b/i,
+      bonus: 22,
+      penalty: -26
+    },
+    {
+      qRe: /\b(?:nthsecond|nth\s+(?:half\s+)?second|s_?n\b)\b/i,
+      cRe: /\b(?:nthsecond|nth\s+(?:half\s+)?second|t\s*=\s*n|last\s+second|\d+(?:st|nd|rd|th)\s+second)\b/i,
+      bonus: 32,
+      penalty: -18
+    },
+    {
+      qRe: /\b(?:freefall|free[\s\-]+fall|gravity|vertical\s+projection|dropped|thrown\s+up)\b/i,
+      cRe: /\b(?:freefall|free[\s\-]+fall|gravity|vertical|dropped|tower|balloon|thrown|g\s*=)\b/i,
+      bonus: 24,
+      penalty: -18
+    },
+    {
+      qRe: /\b(?:calculus|differentiation|integration|derivative|dv\/dt|dx\/dt)\b/i,
+      cRe: /\b(?:calculus|differentiation|integration|derivative|dv\/dt|dx\/dt|instantaneous|t\^2|t2|t3)\b/i,
+      bonus: 26,
+      penalty: -20
+    },
+    {
+      qRe: /\b(?:relativevelocity|relative\s+motion|river|rain|overtaking|train)\b/i,
+      cRe: /\b(?:relativevelocity|relative|river|rain|boat|swimmer|overtak|train)\b/i,
+      bonus: 26,
+      penalty: -22
+    },
+    {
+      qRe: /\b(?:inclinedplane|inclined|incline)\b/i,
+      cRe: /\b(?:inclinedplane|inclined|incline|galileo|smooth\s+plane)\b/i,
+      bonus: 28,
+      penalty: -16
+    },
+    {
+      qRe: /\b(?:retardation|deceleration|stopping\s+distance|brakes)\b/i,
+      cRe: /\b(?:retardation|deceleration|stopping|brake|uniformly\s+accelerated|equations?\s+of\s+motion)\b/i,
+      bonus: 22,
+      penalty: -12
+    }
+  ];
+
+  function splitSubtopic2Level(raw) {
+    const full = String(raw || "General Concept").trim() || "General Concept";
+    const idx = full.indexOf(">");
+    if (idx === -1) return { main: full, micro: "", full };
+    return {
+      main: full.slice(0, idx).trim() || full,
+      micro: full.slice(idx + 1).trim(),
+      full
+    };
+  }
+
+  function normConceptStr(raw) {
+    let s = String(raw || "").toLowerCase();
+    for (const [rx, rep] of M100_SYNONYMS) s = s.replace(rx, rep);
+    return s.replace(/[^a-z0-9\s]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function tokConcept(raw) {
+    const n = normConceptStr(raw);
+    if (!n) return [];
+    return Array.from(
+      new Set(n.split(" ").filter((w) => w.length >= 3 && !M100_MATCH_STOPWORDS.has(w) && !/^\d+$/.test(w)))
+    );
+  }
+
+  function scoreQuestionSmart(qRaw, qNorm, qTokens, q, aiHint) {
+    const cRaw = String(q.subtopic || "").trim();
+    const qLow = qRaw.toLowerCase();
+    const cLow = cRaw.toLowerCase();
+    const { main, micro } = splitSubtopic2Level(cRaw);
+    const microLow = micro.toLowerCase();
+
+    let score = 0;
+    if (qLow && cLow && qLow === cLow) {
+      score += 100;
+    } else if (microLow && qLow && (microLow === qLow || microLow.includes(qLow) || qLow.includes(microLow))) {
+      score += 88;
+    } else if (qTokens.length > 0) {
+      const microToks = new Set(tokConcept(micro));
+      const mainToks = new Set(tokConcept(main));
+      let mHits = 0;
+      let pHits = 0;
+      for (const tok of qTokens) {
+        if (microToks.has(tok)) {
+          score += 14;
+          mHits += 1;
+        } else if (tok.length >= 5 && Array.from(microToks).some((mt) => mt.length >= 5 && (mt.startsWith(tok) || tok.startsWith(mt)))) {
+          score += 10;
+          mHits += 1;
+        } else if (mainToks.has(tok)) {
+          score += 6;
+          pHits += 1;
+        }
+      }
+      score += Math.round(((mHits + pHits * 0.6) / Math.max(1, qTokens.length)) * 18);
+    }
+
+    const promptLow = String(q.prompt || "").toLowerCase();
+    const expLow = String(q.explanation || "").toLowerCase();
+    const fullHay = `${cRaw} ${q.prompt || ""} ${q.explanation || ""}`;
+    const fullNorm = normConceptStr(fullHay);
+    const cNorm = normConceptStr(cRaw);
+
+    // Apply AI Intermediate Router boost if available
+    if (aiHint) {
+      const hintSubs = new Set((aiHint.matchedSubtopics || []).map((s) => String(s).trim().toLowerCase()).filter(Boolean));
+      if (hintSubs.has(cLow)) {
+        score += 55;
+      } else if (microLow && Array.from(hintSubs).some((hs) => hs.includes(microLow) || microLow.includes(hs))) {
+        score += 42;
+      }
+      for (const kw of aiHint.targetKeywords || []) {
+        const kl = String(kw).trim().toLowerCase();
+        if (!kl) continue;
+        if (cLow.includes(kl)) score += 16;
+        if (promptLow.includes(kl) || expLow.includes(kl)) score += 12;
+      }
+      for (const ex of aiHint.excludeKeywords || []) {
+        const el = String(ex).trim().toLowerCase();
+        if (el && cLow.includes(el) && !promptLow.includes(qLow)) score -= 22;
+      }
+    }
+
+    // Prompt token relevance
+    const pToks = new Set(tokConcept(q.prompt || ""));
+    let promptHits = 0;
+    for (const tok of qTokens) {
+      if (pToks.has(tok)) {
+        score += 7;
+        promptHits += 1;
+      }
+    }
+    if (qTokens.length > 0 && promptHits >= Math.min(2, qTokens.length)) score += 10;
+
+    // Strict domain concept anchor guards (prevents "Velocity-Time Graph" hitting generic "Velocity & Speed")
+    for (const anchor of M100_CONCEPT_ANCHORS) {
+      if (anchor.qRe.test(qRaw) || anchor.qRe.test(qNorm)) {
+        const subHas = anchor.cRe.test(cRaw) || anchor.cRe.test(cNorm);
+        const promptHas = anchor.cRe.test(fullHay) || anchor.cRe.test(fullNorm);
+        if (subHas) {
+          score += anchor.bonus + (promptHas ? 8 : 0);
+        } else if (promptHas) {
+          score += Math.round(anchor.bonus * 0.75);
+        } else {
+          score += anchor.penalty;
+        }
+      }
+    }
+
+    if (q.imageKey && /\b(?:graph|diagram|figure|circuit|structure)\b/i.test(qRaw)) {
+      score += 6;
+    }
+    return score;
+  }
+
+  function pickQuestionsForSubtopic(subtopic, count = 5, aiHint = null) {
     if (!activeBank || !Array.isArray(activeBank.questions) || activeBank.questions.length === 0) {
-      return [];
+      return { questions: [], matchedLabel: subtopic, confidence: 0, topScore: 0 };
     }
     const allFresh = activeBank.questions.filter((q) => !askedQuestionIds.has(q.id));
-    const sourcePool = allFresh.length > 0 ? allFresh : activeBank.questions;
-    const lowSub = (subtopic || "").toLowerCase();
+    const sourcePool = allFresh.length >= Math.min(2, count) ? allFresh : activeBank.questions;
+    const qRaw = String(subtopic || "").trim();
+    const qNorm = normConceptStr(qRaw);
+    const qTokens = tokConcept(qRaw);
 
-    const exact = sourcePool.filter((q) => (q.subtopic || "").toLowerCase() === lowSub).slice(0, count);
-    if (exact.length > 0) return exact;
+    const scored = sourcePool
+      .map((q) => ({ q, score: scoreQuestionSmart(qRaw, qNorm, qTokens, q, aiHint) }))
+      .sort((a, b) => b.score - a.score);
 
-    const fuzzy = sourcePool
-      .filter((q) => {
-        const qs = (q.subtopic || "").toLowerCase();
-        return qs && lowSub && (qs.includes(lowSub) || lowSub.includes(qs));
-      })
-      .slice(0, count);
-    if (fuzzy.length > 0) return fuzzy;
+    const topScore = scored[0] ? scored[0].score : 0;
+    const minThreshold = topScore >= 40 ? Math.max(12, topScore * 0.42) : topScore >= 15 ? 8 : -999;
+    const qualified = scored.filter((item) => item.score >= minThreshold);
+    const picked = (qualified.length > 0 ? qualified : scored).slice(0, count).map((x) => x.q);
+    const confidence =
+      topScore >= 65 ? 0.95 : topScore >= 40 ? 0.8 : topScore >= 20 ? 0.6 : topScore >= 10 ? 0.4 : 0.2;
+    const matchedLabel =
+      (aiHint && aiHint.refinedLabel) || (picked[0] && topScore >= 25 ? picked[0].subtopic : qRaw);
 
-    // Word-level overlap fallback
-    const words = lowSub.split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
-    if (words.length > 0) {
-      const byWord = sourcePool
-        .filter((q) => {
-          const text = `${q.subtopic || ""} ${q.prompt || ""}`.toLowerCase();
-          return words.some((w) => text.includes(w));
-        })
-        .slice(0, count);
-      if (byWord.length > 0) return byWord;
+    return { questions: picked, matchedLabel, confidence, topScore };
+  }
+
+  async function resolveAndLaunchQuiz(subtopic, vid, count = 5, allowNonBlocking = false) {
+    if (!activeBank || !Array.isArray(activeBank.questions) || activeBank.questions.length === 0) {
+      return false;
+    }
+    const cacheKey = `${activeBank.bankId}::${String(subtopic || "").trim().toLowerCase()}`;
+    let hint = localTopicHintCache.get(cacheKey) || null;
+    let res = pickQuestionsForSubtopic(subtopic, count, hint);
+
+    // Intermediate Gemini AI Semantic Router when local confidence < 0.85
+    if (!hint && res.confidence < 0.85) {
+      try {
+        const uniqueSubs = Array.from(
+          new Set(activeBank.questions.map((q) => (q.subtopic || "").trim()).filter(Boolean))
+        );
+        const aiResp = await chrome.runtime.sendMessage({
+          type: "MATCH_TOPIC_TO_QBANK",
+          payload: {
+            bankId: activeBank.bankId,
+            timestampLabel: subtopic,
+            subject: activeBank.subject,
+            chapter: activeBank.chapter,
+            availableSubtopics: uniqueSubs,
+          },
+        });
+        if (aiResp && aiResp.ok) {
+          hint = {
+            matchedSubtopics: aiResp.matchedSubtopics || [],
+            targetKeywords: aiResp.targetKeywords || [],
+            excludeKeywords: aiResp.excludeKeywords || [],
+            refinedLabel: aiResp.refinedLabel || "",
+          };
+          localTopicHintCache.set(cacheKey, hint);
+          res = pickQuestionsForSubtopic(subtopic, count, hint);
+        }
+      } catch {
+        // Use local semantic match
+      }
     }
 
-    return sourcePool.slice(0, count);
+    if (!res.questions || res.questions.length === 0) return false;
+    res.questions.forEach((q) => askedQuestionIds.add(q.id));
+    if (allowNonBlocking && IS_YOUTUBE && !youtubeAutoGateEnabled) {
+      showNonBlockingYouTubePill(res.matchedLabel || subtopic, res.questions, vid);
+    } else {
+      showQuizGateOverlay(res.matchedLabel || subtopic, res.questions, vid);
+    }
+    return true;
   }
 
   function stopPanelQuizTimer() {
@@ -544,8 +972,10 @@
     stopPanelQuizTimer();
     const t = document.getElementById("mission100-panel-toggle");
     const p = document.getElementById("mission100-sliding-panel");
+    const e = document.getElementById("mission100-edge-peek");
     if (t) t.remove();
     if (p) p.remove();
+    if (e) e.remove();
   }
 
   function getActiveMountRoot() {
@@ -565,6 +995,8 @@
     const panel = document.getElementById("mission100-sliding-panel");
     const toggle = document.getElementById("mission100-panel-toggle");
     if (!panel || !toggle) return;
+    const prevListEl = panel.querySelector("#m100-panel-list");
+    const prevScrollTop = prevListEl ? prevListEl.scrollTop : 0;
 
     const vid = document.querySelector("video");
     const curSec = vid ? Math.floor(vid.currentTime || 0) : 0;
@@ -572,10 +1004,38 @@
     const nextMarker = getNextUpcomingMarker(curSec);
     const nextInSec = nextMarker ? Math.max(0, nextMarker.timeSec - curSec) : null;
 
+    const edgePeek = document.getElementById("mission100-edge-peek");
+    if (floatingButtonHidden && !panelOpen) {
+      toggle.style.display = "none";
+      if (edgePeek) edgePeek.style.display = "flex";
+    } else {
+      toggle.style.display = "flex";
+      if (edgePeek) edgePeek.style.display = "none";
+    }
+
     toggle.innerHTML = `
       <img src="${APP_SVG_URL}" alt="M1" style="width:20px;height:20px;border-radius:5px;" />
       <span style="font-size:11px;font-weight:800;letter-spacing:0.02em;">${panelOpen ? "Hide ▶" : `◀ Study (${activeMarkers.length})`}</span>
+      ${
+        !panelOpen
+          ? `<span id="m100-pill-hide-x" title="Hide floating button (Alt+M or hover right edge to restore)" style="margin-left:3px;width:18px;height:18px;border-radius:99px;background:rgba(255,255,255,0.18);display:inline-flex;align-items:center;justify-content:center;font-size:11px;line-height:1;">×</span>`
+          : ""
+      }
     `;
+    const pillHideX = toggle.querySelector("#m100-pill-hide-x");
+    if (pillHideX) {
+      pillHideX.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        floatingButtonHidden = true;
+        panelOpen = false;
+        await chrome.runtime.sendMessage({
+          type: "SET_FLOATING_BUTTON_HIDDEN",
+          hidden: true,
+        });
+        showM100Toast("Study button hidden · Press Alt+M, hover right edge, or click M1 icon to restore");
+        renderSlidingPanelContent();
+      });
+    }
     panel.style.transform = panelOpen ? "translateX(0)" : "translateX(105%)";
 
     if (!panelOpen) {
@@ -675,11 +1135,7 @@
         </div>`;
       } else {
         const letters = ["A", "B", "C", "D"];
-        const imgHtml = q.imageKey
-          ? `<img src="https://hi.helloaura.in/api/qbank/image?key=${encodeURIComponent(
-              q.imageKey
-            )}" style="max-height:160px;max-width:100%;border-radius:10px;border:1px solid #E6E4DC;margin:8px 0;background:#fff;padding:4px;" />`
-          : "";
+        const imgHtml = buildImageSlotHtml(q.imageKey, 165);
         bodyHtml = `
           <div style="flex:1;overflow-y:auto;padding:12px 14px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px;">
@@ -699,7 +1155,8 @@
                 .map(
                   (opt, oi) => `
                   <button data-side-opt="${oi}" style="text-align:left;padding:9px 10px;border-radius:10px;border:1px solid #DFDDD4;background:#FFFFFF;color:#18181B;font-size:12px;font-weight:500;cursor:pointer;">
-                    <strong>${letters[oi] || oi + 1}.</strong> ${escapeHtml(opt)}
+                    <div><strong>${letters[oi] || oi + 1}.</strong> ${escapeHtml(opt)}</div>
+                    ${q.optionImageKeys && q.optionImageKeys[oi] ? buildImageSlotHtml(q.optionImageKeys[oi], 110, "margin-top:6px;") : ""}
                   </button>
                 `
                 )
@@ -722,12 +1179,15 @@
             )} (${bankCount} Qs)</div>
           </div>
         </div>
-        <button id="m100-panel-close" style="background:rgba(255,255,255,0.16);color:#FFFFFF;border:none;width:26px;height:26px;border-radius:99px;font-size:13px;font-weight:700;cursor:pointer;flex-shrink:0;">✕</button>
+        <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+          <button id="m100-hide-floating-btn" title="Hide or show the floating Study button on video display" style="background:rgba(255,255,255,0.14);color:#FFFFFF;border:none;padding:4px 8px;border-radius:99px;font-size:10px;font-weight:700;cursor:pointer;">${floatingButtonHidden ? "Show Btn" : "Hide Btn"}</button>
+          <button id="m100-panel-close" style="background:rgba(255,255,255,0.16);color:#FFFFFF;border:none;width:26px;height:26px;border-radius:99px;font-size:13px;font-weight:700;cursor:pointer;">✕</button>
+        </div>
       </div>
 
       <div style="padding:9px 14px;background:#FFFFFF;border-bottom:1px solid #E6E4DC;display:flex;flex-direction:column;gap:7px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-          <span style="font-size:11px;font-weight:700;color:${
+          <span id="m100-next-countdown" style="font-size:11px;font-weight:700;color:${
             nextMarker ? "#2C3618" : "#5A5D54"
           };white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
             ${
@@ -781,7 +1241,30 @@
       ${bodyHtml}
     `;
 
+    hydrateQuestionImages(panel);
+    const nextListEl = panel.querySelector("#m100-panel-list");
+    if (nextListEl && prevScrollTop > 0) {
+      nextListEl.scrollTop = prevScrollTop;
+    }
+
     // Wire events
+    const hideFloatBtn = panel.querySelector("#m100-hide-floating-btn");
+    if (hideFloatBtn) {
+      hideFloatBtn.addEventListener("click", async () => {
+        const nextHidden = !floatingButtonHidden;
+        floatingButtonHidden = nextHidden;
+        await chrome.runtime.sendMessage({
+          type: "SET_FLOATING_BUTTON_HIDDEN",
+          hidden: nextHidden,
+        });
+        if (nextHidden) {
+          panelOpen = false;
+          showM100Toast("Study button hidden · Press Alt+M, hover right edge, or click M1 icon to restore");
+        }
+        renderSlidingPanelContent();
+      });
+    }
+
     const closeBtn = panel.querySelector("#m100-panel-close");
     if (closeBtn) {
       closeBtn.addEventListener("click", () => {
@@ -815,18 +1298,17 @@
               activeMarkers = upgraded;
             }
           }
-          if (activeBank && activeMarkers.length > 0) {
-            void chrome.runtime.sendMessage({
-              type: "SAVE_PERMANENT_TIMELINE",
-              payload: {
-                ...currentVideoMeta,
-                subject: activeBank.subject,
-                chapter: activeBank.chapter,
-                durationSec: durSec,
-                markers: activeMarkers,
-              },
-            });
-          }
+          void chrome.runtime.sendMessage({
+            type: "SAVE_PERMANENT_TIMELINE",
+            payload: {
+              ...currentVideoMeta,
+              linkedBankId: chosenId || (activeBank ? activeBank.bankId : ""),
+              subject: activeBank ? activeBank.subject : "General",
+              chapter: activeBank ? activeBank.chapter : currentVideoMeta.videoTitle,
+              durationSec: durSec,
+              markers: activeMarkers,
+            },
+          });
           renderSlidingPanelContent();
         }
       });
@@ -868,13 +1350,10 @@
 
     const askNowBtn = panel.querySelector("#m100-panel-ask-now");
     if (askNowBtn) {
-      askNowBtn.addEventListener("click", () => {
+      askNowBtn.addEventListener("click", async () => {
         const targetSub = nextMarker ? nextMarker.subtopic : activeBank?.chapter || "Class Revision";
-        const pool = pickQuestionsForSubtopic(targetSub, 5);
-        if (pool.length > 0) {
-          pool.forEach((q) => askedQuestionIds.add(q.id));
-          showQuizGateOverlay(targetSub, pool, vid);
-        } else {
+        const launched = await resolveAndLaunchQuiz(targetSub, vid, 5, false);
+        if (!launched) {
           panelTab = "quiz";
           renderSlidingPanelContent();
         }
@@ -907,13 +1386,10 @@
       });
 
       panel.querySelectorAll("[data-quiz-sub]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", async () => {
           const sub = btn.getAttribute("data-quiz-sub") || "Topic";
-          const pool = pickQuestionsForSubtopic(sub, 5);
-          if (pool.length > 0) {
-            pool.forEach((q) => askedQuestionIds.add(q.id));
-            showQuizGateOverlay(sub, pool, vid);
-          } else {
+          const launched = await resolveAndLaunchQuiz(sub, vid, 5, false);
+          if (!launched) {
             panelTab = "quiz";
             renderSlidingPanelContent();
           }
@@ -981,11 +1457,24 @@
             const correct = chosen === q.correctIndex;
             btn.style.background = correct ? "#EEF1E6" : "#FDF2F2";
             btn.style.borderColor = correct ? "#4A5D23" : "#CC1D24";
+            q.solvedCount = (q.solvedCount || 0) + 1;
+            if (!correct) q.wrongCount = (q.wrongCount || 0) + 1;
+            if (activeBank && activeBank.bankId && q.id) {
+              void chrome.runtime.sendMessage({
+                type: "RECORD_QUIZ_ATTEMPT",
+                payload: {
+                  bankId: activeBank.bankId,
+                  questionId: q.id,
+                  isCorrect: correct,
+                  solveTimeSec: solvedSec,
+                },
+              });
+            }
             if (timerEl) timerEl.textContent = `⏱ ${formatSolveBadge(solvedSec)}`;
             if (expEl) {
               expEl.style.display = "block";
               expEl.innerHTML = `
-                <strong>${correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]}`} · Solved in ${formatSolveBadge(
+                <strong>${correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]} · Saved to Wrong Vault`} · ${formatSolveBadge(
                   solvedSec
                 )}</strong>
                 ${q.explanation ? `<div style="margin-top:4px;">${escapeHtml(q.explanation)}</div>` : ""}
@@ -1074,7 +1563,54 @@
       panel.style.top = isFs ? "0px" : "56px";
     }
 
+    let edgePeek = document.getElementById("mission100-edge-peek");
+    if (!edgePeek) {
+      edgePeek = document.createElement("button");
+      edgePeek.id = "mission100-edge-peek";
+      edgePeek.type = "button";
+      edgePeek.title = "Open Mission 100 Study Panel (Alt+M)";
+      Object.assign(edgePeek.style, {
+        position: isFs ? "absolute" : "fixed",
+        right: "0px",
+        top: "50%",
+        transform: "translateY(-50%)",
+        width: "10px",
+        height: "64px",
+        zIndex: "2147483645",
+        background: "rgba(44,54,24,0.88)",
+        color: "#FFFFFF",
+        border: "none",
+        borderRadius: "10px 0 0 10px",
+        padding: "0",
+        display: "none",
+        alignItems: "center",
+        justifyContent: "center",
+        cursor: "pointer",
+        opacity: "0",
+        transition: "opacity 0.18s ease, width 0.18s ease",
+        fontFamily: "Inter, system-ui, sans-serif",
+        fontSize: "10px",
+        fontWeight: "800",
+      });
+      edgePeek.textContent = "◀";
+      edgePeek.addEventListener("mouseenter", () => {
+        edgePeek.style.opacity = "0.95";
+        edgePeek.style.width = "26px";
+      });
+      edgePeek.addEventListener("mouseleave", () => {
+        edgePeek.style.opacity = "0";
+        edgePeek.style.width = "10px";
+      });
+      edgePeek.addEventListener("click", () => {
+        panelOpen = true;
+        renderSlidingPanelContent();
+      });
+    } else {
+      edgePeek.style.position = isFs ? "absolute" : "fixed";
+    }
+
     if (toggle.parentElement !== root) root.appendChild(toggle);
+    if (edgePeek.parentElement !== root) root.appendChild(edgePeek);
     if (panel.parentElement !== root) root.appendChild(panel);
     renderSlidingPanelContent();
   }
@@ -1232,11 +1768,7 @@
       currentQElapsedSec = 0;
       let answered = false;
 
-      const imgHtml = q.imageKey
-        ? `<img src="https://hi.helloaura.in/api/qbank/image?key=${encodeURIComponent(
-            q.imageKey
-          )}" style="max-height:200px;border-radius:10px;border:1px solid #E6E4DC;margin:10px 0;background:#fff;padding:4px;" />`
-        : "";
+      const imgHtml = buildImageSlotHtml(q.imageKey, 220);
 
       const rightControlsHtml = IS_YOUTUBE
         ? `<div style="display:flex;align-items:center;gap:6px;">
@@ -1297,7 +1829,12 @@
 
       (q.options || []).forEach((optText, optIdx) => {
         const btn = document.createElement("button");
-        btn.textContent = `${letters[optIdx] || optIdx + 1}. ${optText}`;
+        const optImgKey = q.optionImageKeys && q.optionImageKeys[optIdx];
+        if (optImgKey) {
+          btn.innerHTML = `<div><strong>${letters[optIdx] || optIdx + 1}.</strong> ${escapeHtml(optText)}</div>${buildImageSlotHtml(optImgKey, 120, "margin-top:6px;")}`;
+        } else {
+          btn.textContent = `${letters[optIdx] || optIdx + 1}. ${optText}`;
+        }
         Object.assign(btn.style, {
           textAlign: "left",
           padding: "10px 12px",
@@ -1317,14 +1854,27 @@
           const correct = optIdx === q.correctIndex;
           btn.style.background = correct ? "#EEF1E6" : "#FDF2F2";
           btn.style.borderColor = correct ? "#4A5D23" : "#CC1D24";
+          q.solvedCount = (q.solvedCount || 0) + 1;
+          if (!correct) q.wrongCount = (q.wrongCount || 0) + 1;
+          if (activeBank && activeBank.bankId && q.id) {
+            void chrome.runtime.sendMessage({
+              type: "RECORD_QUIZ_ATTEMPT",
+              payload: {
+                bankId: activeBank.bankId,
+                questionId: q.id,
+                isCorrect: correct,
+                solveTimeSec: solvedSec,
+              },
+            });
+          }
           if (timerEl) {
             timerEl.textContent = `⏱ ${formatSolveBadge(solvedSec)}`;
           }
           if (expEl) {
             expEl.style.display = "block";
             expEl.innerHTML = `<strong>${
-              correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]}`
-            } · Solved in ${formatSolveBadge(solvedSec)}</strong>${
+              correct ? "Correct ✓" : `Correct Answer: ${letters[q.correctIndex]} · Saved to Wrong Vault`
+            } · ${formatSolveBadge(solvedSec)}</strong>${
               q.explanation ? ` — ${escapeHtml(q.explanation)}` : ""
             }
               <div style="margin-top:8px;"><button id="m100-next" style="background:#4A5D23;color:#fff;border:none;padding:6px 14px;border-radius:99px;font-size:12px;font-weight:600;cursor:pointer;">${
@@ -1341,6 +1891,8 @@
         });
         if (optsWrap) optsWrap.appendChild(btn);
       });
+
+      hydrateQuestionImages(card);
 
       const skipBtn = card.querySelector("#m100-skip");
       if (skipBtn) skipBtn.addEventListener("click", closeGate);
@@ -1393,6 +1945,7 @@
     });
     if (cls && cls.settings) {
       youtubeAutoGateEnabled = cls.settings.youtubeAutoGate !== false;
+      floatingButtonHidden = Boolean(cls.settings.floatingButtonHidden);
       mutedVideoIds = new Set(cls.settings.mutedVideoIds || []);
     }
 
@@ -1475,15 +2028,47 @@
       youtubeAutoGateEnabled = changes.youtubeAutoGate.newValue !== false;
       renderSlidingPanelContent();
     }
+    if (changes.floatingButtonHidden) {
+      floatingButtonHidden = Boolean(changes.floatingButtonHidden.newValue);
+      renderSlidingPanelContent();
+    }
     if (changes.mutedVideoIds && Array.isArray(changes.mutedVideoIds.newValue)) {
       mutedVideoIds = new Set(changes.mutedVideoIds.newValue);
     }
   });
 
+  // Popup "Open Study Panel Now" message handler
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg && msg.type === "M100_OPEN_PANEL") {
+      panelOpen = true;
+      ensureSlidingPanelMounted();
+      renderSlidingPanelContent();
+      sendResponse({ ok: true });
+      return true;
+    }
+    return false;
+  });
+
+  // Global Alt+M shortcut to open/close Study Panel anytime (even when floating button is hidden or in fullscreen!)
+  document.addEventListener("keydown", (ev) => {
+    if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === "m" || ev.key === "M")) {
+      const tag = (ev.target && ev.target.tagName ? ev.target.tagName : "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      ev.preventDefault();
+      panelOpen = !panelOpen;
+      ensureSlidingPanelMounted();
+      renderSlidingPanelContent();
+    }
+  });
+
   // 1-second loop: SPA watch + accurate 1.0x–2.0x checkpoint crossing + live panel countdown
   setInterval(() => {
-    if (window.location.href !== currentUrl) {
+    const isVedDownloads = IS_VEDSTUDY && window.location.href.toLowerCase().includes("/downloads");
+    const liveVedSig = isVedDownloads ? extractVedstudyLectureTitle() : "";
+    const vedDownloadsModalChanged = isVedDownloads && liveVedSig !== currentVedstudyTitleSig;
+    if (window.location.href !== currentUrl || vedDownloadsModalChanged) {
       currentUrl = window.location.href;
+      currentVedstudyTitleSig = liveVedSig;
       activeMarkers = [];
       activeBank = null;
       currentVideoMeta = null;
@@ -1589,10 +2174,14 @@
     }
 
     if (panelOpen && panelTab === "timeline") {
-      // Refresh countdown softly without losing search focus
-      const searchEl = document.getElementById("m100-panel-search");
-      const bankEl = document.getElementById("m100-bank-select"); if ((!searchEl || document.activeElement !== searchEl) && (!bankEl || document.activeElement !== bankEl)) {
-        renderSlidingPanelContent();
+      // Smoothly update ONLY the countdown text every second (never wipe DOM or reset scroll position!)
+      const cdEl = document.getElementById("m100-next-countdown");
+      if (cdEl) {
+        const curSecNow = Math.floor(vid.currentTime || 0);
+        const nxtM = getNextUpcomingMarker(curSecNow);
+        cdEl.textContent = nxtM
+          ? `Next Quiz in ${formatTimer(Math.max(0, nxtM.timeSec - curSecNow))} · ${nxtM.subtopic}`
+          : `${activeMarkers.length} Checkpoints Loaded`;
       }
     }
 
@@ -1616,15 +2205,7 @@
       const inWindow = now >= m.timeSec && now <= m.timeSec + 6;
       if (!triggeredKeys.has(key) && (crossed || inWindow)) {
         triggeredKeys.add(key);
-        const pool = pickQuestionsForSubtopic(m.subtopic, 5);
-        if (pool.length > 0) {
-          pool.forEach((q) => askedQuestionIds.add(q.id));
-          if (IS_YOUTUBE && !youtubeAutoGateEnabled) {
-            showNonBlockingYouTubePill(m.subtopic, pool, vid);
-          } else {
-            showQuizGateOverlay(m.subtopic, pool, vid);
-          }
-        }
+        void resolveAndLaunchQuiz(m.subtopic, vid, 5, true);
         break;
       }
     }

@@ -133,6 +133,7 @@ export function QuestionBankStudio({
   const chapterQuestions = useMemo(() => activeBank?.questions ?? [], [activeBank]);
 
   const [subtopicFilter, setSubtopicFilter] = useState<string>("ALL");
+  const [breakingSubtopics, setBreakingSubtopics] = useState<boolean>(false);
   const [microtopicFilter, setMicrotopicFilter] = useState<string>("ALL");
   const [showMovePanel, setShowMovePanel] = useState<boolean>(false);
   const [moveTargetSubject, setMoveTargetSubject] = useState<string>("Zoology");
@@ -314,6 +315,81 @@ export function QuestionBankStudio({
       await onSaveBank(payload, toastMsg);
     } finally {
       setSavingBusy(false);
+    }
+  }
+
+  async function handleBreakMicroTopics() {
+    if (!activeChapter || !activeBank || breakingSubtopics) return;
+    if (isLocked) {
+      onNotify("Strict Today-Only IST Lock: আজকের তারিখেই Micro-Topics সেভ করা যাবে");
+      return;
+    }
+    const targetPool =
+      subtopicFilter === "ALL"
+        ? chapterQuestions
+        : chapterQuestions.filter((q) => splitSubtopicHierarchy(q.subtopic).main === subtopicFilter);
+
+    if (targetPool.length === 0) {
+      onNotify("এই টপিকে কোনো প্রশ্ন নেই");
+      return;
+    }
+
+    setBreakingSubtopics(true);
+    try {
+      // Process in chunks of 60 so large topics never hit token limits
+      const allMappings: Record<string, string> = {};
+      for (let i = 0; i < targetPool.length; i += 60) {
+        const chunk = targetPool.slice(i, i + 60);
+        const res = await fetch("/api/qbank/break-subtopics", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject: activeChapter.subject,
+            chapter: activeChapter.chapter,
+            mainTopic: subtopicFilter === "ALL" ? "" : subtopicFilter,
+            questions: chunk.map((q) => ({
+              id: q.id,
+              prompt: q.prompt,
+              subtopic: q.subtopic,
+            })),
+          }),
+        });
+        const data = (await res.json()) as {
+          ok?: boolean;
+          mappings?: Record<string, string>;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          onNotify(data.error || "AI Micro-Topic Split ব্যর্থ হয়েছে");
+          return;
+        }
+        if (data.mappings) {
+          Object.assign(allMappings, data.mappings);
+        }
+      }
+
+      const changedIds = Object.keys(allMappings);
+      if (changedIds.length === 0) {
+        onNotify("সব প্রশ্নের Micro-Topic ইতিমধ্যেই ঠিক আছে ✓");
+        return;
+      }
+
+      const nextQuestions = chapterQuestions.map((q) =>
+        allMappings[q.id] ? { ...q, subtopic: allMappings[q.id] } : q
+      );
+
+      await persistQuestions(
+        activeBank.bankId,
+        activeChapter.subject,
+        activeChapter.chapter,
+        nextQuestions,
+        `✨ ${changedIds.length}টি প্রশ্ন নিখুঁত Micro-Topics-এ ভাগ করা হয়েছে ✓`
+      );
+      setMicrotopicFilter("ALL");
+    } catch {
+      onNotify("AI Micro-Topic Split-এ নেটওয়ার্ক সমস্যা হয়েছে");
+    } finally {
+      setBreakingSubtopics(false);
     }
   }
 
@@ -1358,7 +1434,23 @@ export function QuestionBankStudio({
               </div>
             )}
 
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {chapterQuestions.length > 0 && !isLocked && (
+                <button
+                  type="button"
+                  disabled={breakingSubtopics}
+                  onClick={() => void handleBreakMicroTopics()}
+                  title="Gemini AI দিয়ে এই টপিকের প্রশ্নগুলোকে নিখুঁত Micro Sub-Topics (Main > Micro)-এ ভাগ করুন"
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#EEF1E6] hover:bg-[#DFE6CE] text-[#2C3618] border border-[#C9D3B2] inline-flex items-center gap-1 transition disabled:opacity-60 cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3 text-[#4A5D23]" />
+                  {breakingSubtopics
+                    ? "Splitting Micro-Topics..."
+                    : subtopicFilter === "ALL"
+                    ? "AI Split Micro-Topics"
+                    : "AI Split This Topic"}
+                </button>
+              )}
               {(["ALL", "Easy", "Medium", "Hard"] as const).map((lvl) => (
                 <button
                   key={lvl}

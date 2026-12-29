@@ -64,6 +64,7 @@ export interface LectureTimelinePayload {
   sourceType?: TimelineSourceType;
   sourceUrl?: string;
   videoTitle?: string;
+  linkedBankId?: string;
   durationSec: number;
   markers: TimelineMarker[];
   updatedAt: string;
@@ -389,6 +390,7 @@ export function parseLectureTimeline(raw?: string | null): LectureTimelinePayloa
       sourceType,
       sourceUrl: typeof parsed.sourceUrl === "string" ? parsed.sourceUrl : undefined,
       videoTitle: typeof parsed.videoTitle === "string" ? parsed.videoTitle : undefined,
+      linkedBankId: typeof parsed.linkedBankId === "string" && parsed.linkedBankId.trim() ? parsed.linkedBankId.trim() : undefined,
       durationSec: typeof parsed.durationSec === "number" ? parsed.durationSec : 0,
       markers,
       updatedAt:
